@@ -1,6 +1,6 @@
 # 星布谷地资源地图 · yueying维护版
 
-**v1.1.0.3 · Windows x64 · 非官方个人维护**
+**v1.1.0.4 · Windows x64 · 非官方个人维护**
 
 本仓库独立维护 Windows 启动器和完整地图网页，主分支为 `main`。
 
@@ -13,7 +13,7 @@
 1. 退出旧启动器及其托盘进程，保留旧版目录。将整个 ZIP 解压到新的可写文件夹。
 2. 双击 **星布谷地资源地图.exe**。解压后的第一层只有这个入口和 **程序文件** 文件夹，请将两者保存在一起。需要 .NET Framework 4.8，便携包已带 Python。详细说明在 `程序文件/使用说明.txt`。
 3. 普通启动时会询问运行权限。选 **否** 继续使用普通权限。仅当游戏已使用管理员权限，且你信任整个解压目录时，才选 **是** 并核对 Windows 的确认提示。选 **取消** 退出地图。在 Windows 确认时撤销授权则保留普通启动。
-4. 查看启动器顶部的权限标记，核对区服，点击 **启动服务**。阅读并确认风险后，点击 **打开资源地图**。
+4. 查看启动器顶部的权限标记，核对区服，点击 **启动服务**。服务就绪后，点击 **打开资源地图**。
 5. 等星球加载好后点击 **单次抓取**。第一次抓取还要生成地形。切换星球后可再次抓取。
 
 地图直接打开，无公告或更新弹窗。更换版本时先退出旧版，将收到的新 ZIP 完整解压到新目录。
@@ -63,7 +63,7 @@
 ```powershell
 dotnet build .\launcher\ResourceMapLauncher.csproj -c Release
 python -B -m unittest discover -s tests -p "test_*.py" -v
-python tools\build_portable.py --seed ..\seed.zip --output dist\星布谷地资源地图-yueying维护版-v1.1.0.3-Windows-x64.zip
+python tools\build_portable.py --seed ..\seed.zip --output dist\星布谷地资源地图-yueying维护版-v1.1.0.4-Windows-x64.zip
 ```
 
 打包脚本要求原包 SHA-256 为 `d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb`。脚本只从中取运行时、页面资源、图标、通用表和名称，不使用旧启动器或本机抓取目录。启动器由当前项目构建，代码和使用说明取自当前工作树。开发文档、发布记录和页面预览不进入使用者的压缩包。生成后逐项读回校验，最后输出 ZIP 哈希。

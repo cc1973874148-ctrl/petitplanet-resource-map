@@ -90,7 +90,6 @@ namespace ResourceMapLauncher
         private TrayMenuWindow? _trayMenuWindow;
         private bool _closeChoiceOpen;
         private bool _profileReady;
-        private bool _startupWarningOpen;
         private string _gameProfile = "auto";
         private bool _installWarningShown;
         // Check for an incomplete ZIP extraction before starting the bundled service.
@@ -754,7 +753,7 @@ namespace ResourceMapLauncher
 
         private void MinimizeToTray()
         {
-            if (_exiting || _startupWarningOpen) return;
+            if (_exiting) return;
             EnsureTrayIcon();
             if (_trayIcon == null)
             {
@@ -779,7 +778,7 @@ namespace ResourceMapLauncher
 
         private void RestoreFromTray()
         {
-            if (_exiting || _startupWarningOpen || _closeChoiceOpen) return;
+            if (_exiting || _closeChoiceOpen) return;
             try { _trayMenuWindow?.Close(); } catch { }
             ShowInTaskbar = true;
             Show();
@@ -789,7 +788,7 @@ namespace ResourceMapLauncher
 
         private void ShowTrayMenu()
         {
-            if (_exiting || _startupWarningOpen || _closeChoiceOpen) return;
+            if (_exiting || _closeChoiceOpen) return;
             try { _trayMenuWindow?.Close(); } catch { }
             ForgetExitedService();
             var menuProcess = _serverProcess;
@@ -1153,22 +1152,6 @@ namespace ResourceMapLauncher
             finally { _polling = false; }
         }
 
-        private bool ConfirmStartupWarning()
-        {
-            if (_startupWarningOpen) return false;
-            _startupWarningOpen = true;
-            try
-            {
-                var win = new StartupWarningWindow();
-                if (IsVisible) win.Owner = this;
-                return win.ShowDialog() == true;
-            }
-            finally
-            {
-                _startupWarningOpen = false;
-            }
-        }
-
         private void ForgetExitedService()
         {
             if (!_busy && _serverProcess != null && !OwnsLiveProcess(_serverProcess))
@@ -1181,8 +1164,7 @@ namespace ResourceMapLauncher
         private async Task StartServiceAsync()
         {
             ForgetExitedService();
-            if (_busy || _exiting || _startupWarningOpen || _serverProcess != null) return;
-            if (!ConfirmStartupWarning() || _exiting) return;
+            if (_busy || _exiting || _serverProcess != null) return;
             _busy = true;
             SetState(ServiceState.Starting);
             try

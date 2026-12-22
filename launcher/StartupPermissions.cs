@@ -58,7 +58,7 @@ namespace ResourceMapLauncher
                 "是否以管理员身份重新启动地图？\n\n" +
                 "如果游戏已使用管理员权限，普通权限的地图可能会被拒绝访问。\n" +
                 "仅在信任整个解压包且确有需要时选择「是」，并核对 Windows 的确认提示。\n\n" +
-                "选「否」使用普通权限，选「取消」退出。启动服务仍需单独确认。",
+                "选「否」使用普通权限，选「取消」退出。",
                 "星布谷地资源地图 · 选择运行权限", MessageBoxButton.YesNoCancel,
                 MessageBoxImage.Question, MessageBoxResult.No),
             () =>

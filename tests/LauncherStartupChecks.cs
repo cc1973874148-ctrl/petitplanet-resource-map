@@ -62,6 +62,10 @@ internal static class LauncherStartupChecks
     public static void Main(string[] args)
     {
         var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
+        var window = assembly.GetType("ResourceMapLauncher.MainWindow", true);
+        Require(assembly.GetType("ResourceMapLauncher.StartupWarningWindow") == null &&
+                window.GetMethod("ConfirmStartupWarning", BindingFlags.NonPublic | BindingFlags.Instance) == null,
+                "Service startup should not have a timed confirmation dialog");
         var permissions = assembly.GetType("ResourceMapLauncher.StartupPermissions", true);
         CheckChoice(permissions, false, false, MessageBoxResult.No, () => true, "Ordinary");
         CheckChoice(permissions, true, false, MessageBoxResult.Yes, () => true, "Elevated");

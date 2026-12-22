@@ -105,7 +105,7 @@
             <TextBlock Text="工具箱·设置" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" Margin="0,2,0,2"/>
             <StackPanel Orientation="Horizontal">
               <Border Background="{DynamicResource B_E9F1DC}" BorderBrush="{DynamicResource E_C9DAB0}" BorderThickness="1" CornerRadius="9" Padding="8,2">
-                <TextBlock Text="yueying维护版 v1.1.0.3" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
+                <TextBlock Text="yueying维护版 v1.1.0.4" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
               </Border>
               <TextBlock Text="功能与设置" FontSize="10" Foreground="{DynamicResource T_8B7454}" Margin="8,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
