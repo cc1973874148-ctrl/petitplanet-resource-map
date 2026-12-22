@@ -1,4 +1,5 @@
 """Local map UI with external PSS snapshot capture (no injection)."""
+import copy
 import json
 import os
 import math
@@ -62,6 +63,8 @@ _stopping = False
 _lock = threading.RLock()
 _last_ok = 0.0
 _published_terrain = None
+_history_lock = threading.Lock()
+_history = None
 _last_failure = {}
 _error_id = 0
 _codex_busy = False
@@ -157,7 +160,9 @@ def clear_all_caches():
     structural diagnostics (schema-audit.json, schema-types.json,
     capture-analysis.json), remove account/map capture caches, and restore
     terrain.json to its names-only baseline."""
-    global _last_ok, _last_failure, _published_terrain
+    global _last_ok, _last_failure, _published_terrain, _history
+    with _history_lock:
+        _history = None
     terrain_base = {}
     try:
         with open(TERRAIN, encoding="utf-8-sig") as f:
@@ -821,7 +826,27 @@ def _prepare_terrain(candidate):
         raise RuntimeError("snapshot produced no state: incomplete terrain")
     data["map_id"] = map_id
     return map_id, key, json.dumps(data, ensure_ascii=False, separators=(",", ":"),
-                                   allow_nan=False).encode("utf8")
+                                   allow_nan=False).encode("utf8"), {
+        k: data.get(k) for k in ("island_bounds", "grid_heights_b64")}
+
+
+def _diary():
+    global _history
+    if _history is None or str(_history.folder) != STATE:
+        from wildlife_history import History
+        _history = History(STATE)
+    return _history
+
+
+def _record_wildlife(st, candidate, terrain):
+    # A failure to open the optional history must never roll back the map,
+    # trigger another capture or stop an existing continuous capture.
+    try:
+        _diary().record(st, candidate, terrain[3])
+    except Exception as exc:
+        if _history is not None:
+            _history.pause("unavailable")
+        print("[wildlife] skip", type(exc).__name__, flush=True)
 
 
 def capture_now(refresh_terrain=False, trigger="manual", session=None):
@@ -850,6 +875,11 @@ def capture_now(refresh_terrain=False, trigger="manual", session=None):
         # performs a full metadata/type audit and writes state/schema-audit.json.
         stage = 'audit'
         st, _analysis = field_audit.audit_capture(st)
+        if candidate.get("profile") == "auto":
+            # Use the audit of this game build, not the auto preference.
+            schema = _analysis.get("schema")
+            candidate["profile"] = (schema.get("profile", "domestic")
+                                    if isinstance(schema, dict) and schema else None)
         terrain = _prepare_terrain(candidate)
         print(f"[capture] ok entities={(st.get('capture_analysis') or {}).get('entity_count')} "
               f"dropped={(st.get('capture_analysis') or {}).get('dropped')} "
@@ -858,14 +888,16 @@ def capture_now(refresh_terrain=False, trigger="manual", session=None):
         live_tmp = LIVE + ".tmp"
         with open(live_tmp, "w", encoding="utf8") as f:
             json.dump(st, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        with _lock:
-            if _stopping:
-                os.remove(live_tmp)
-                return {"ok": False, "error": "service_stopping"}
-            os.replace(live_tmp, LIVE)
-            _published_terrain = terrain
-            _last_ok = time.time()
-            _last_failure = {}
+        with _history_lock:
+            with _lock:
+                if _stopping:
+                    os.remove(live_tmp)
+                    return {"ok": False, "error": "service_stopping"}
+                os.replace(live_tmp, LIVE)
+                _published_terrain = terrain
+                _last_ok = time.time()
+                _last_failure = {}
+            _record_wildlife(st, candidate, terrain)
         diag.append_jsonl(os.path.join(STATE, "capture-resources.jsonl"), {
             "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "event": "capture_success", "mode": "map", "trigger": trigger,
@@ -984,6 +1016,48 @@ class Handler(BaseHTTPRequestHandler):
         return (self._host_ok() and self._origin_ok() and
                 self.headers.get("X-PetitPlanet-Action") == "1")
 
+    def _wildlife(self, payload=None):
+        from urllib.parse import parse_qs, urlsplit
+        write = payload is not None
+        try:
+            if write:
+                if not 0 < len(payload) < 2048:
+                    raise ValueError()
+                body = json.loads(payload)
+                if not isinstance(body, dict):
+                    raise ValueError()
+            else:
+                params = parse_qs(urlsplit(self.path).query, max_num_fields=6)
+                island = int(params.get("island", ["0"])[0])
+                visit = int(params.get("visit", ["0"])[0])
+                span = params.get("span", ["all"])[0]
+            import wildlife_history
+            try:
+                with _history_lock:
+                    if _stopping:
+                        raise wildlife_history.Conflict()
+                    if write:
+                        data = _diary().edit(body)
+                    else:
+                        view = copy.copy(_diary())
+                if not write:
+                    # Aggregate in an independent SQLite read transaction.
+                    # A slow report must not block publication of a new map.
+                    data = view.report(island, visit, span)
+                    with _history_lock:
+                        if _stopping or _history is None or _history.revision != view.revision:
+                            raise wildlife_history.Conflict()
+            except wildlife_history.Conflict:
+                data = None
+            if data is None:
+                self._json(409, {"ok": False, "error": "history_changed"})
+            else:
+                self._json(200, {"ok": True, "server_pid": os.getpid(), **data})
+        except (ValueError, OverflowError):
+            self._json(400, {"ok": False, "error": "invalid_history_request"})
+        except Exception:
+            self._json(503, {"ok": False, "error": "history_unavailable"})
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         try:
@@ -998,6 +1072,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/live":
                 self._live()
+                return
+            if path == "/api/wildlife":
+                self._wildlife()
                 return
             if path == "/api/terrain":
                 self._terrain()
@@ -1077,15 +1154,50 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(500, result)
 
+    def _action_body(self):
+        # Read once before dispatch, even for actions such as capture which
+        # don't need JSON. Closing with unread request bytes can discard a
+        # fast error response on Windows (WSAECONNABORTED).
+        length = self.headers.get("Content-Length", "0")
+        if (self.headers.get("Transfer-Encoding") is not None or
+                not length.isascii() or not length.isdecimal() or len(length) > 6):
+            raise ValueError()
+        n = int(length)
+        if n >= 4096:
+            raise ValueError()
+        if not n:
+            return b""
+        timeout = self.connection.gettimeout()
+        try:
+            self.connection.settimeout(4)
+            raw = self.rfile.read(n)
+        finally:
+            self.connection.settimeout(timeout)
+        if len(raw) != n:
+            raise ValueError()
+        return raw
+
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         try:
             if not self._local_write_ok():
                 self._json(403, {"ok": False, "error": "forbidden"})
                 return
+            try:
+                raw = self._action_body()
+            except (ValueError, TimeoutError):
+                self.close_connection = True
+                self._json(400, {"ok": False, "error": "invalid_action_body"})
+                return
             owner = self.headers.get("X-PetitPlanet-Server-Pid")
             if owner is not None and owner != str(os.getpid()):
                 self._json(409, {"ok": False, "error": "service_changed"})
+                return
+            if path == "/api/wildlife":
+                if owner is None:
+                    self._json(409, {"ok": False, "error": "service_changed"})
+                    return
+                self._wildlife(raw)
                 return
             if path == "/api/snapshot/capture":
                 from urllib.parse import urlparse, parse_qs
@@ -1102,8 +1214,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._capture_result(r)
                 return
             if path == "/api/theme":
-                n = int(self.headers.get("Content-Length") or 0)
-                raw = self.rfile.read(n) if 0 < n < 4096 else b"{}"
                 try:
                     body = json.loads(raw.decode("utf8") or "{}")
                 except Exception:
@@ -1121,8 +1231,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._capture_result(clear_codex_cache(self.headers.get("X-PetitPlanet-Codex-Version")))
                 return
             if path == "/api/auto":
-                n = int(self.headers.get("Content-Length") or 0)
-                raw = self.rfile.read(n) if 0 < n < 4096 else b"{}"
                 try:
                     body = json.loads(raw.decode("utf8") or "{}")
                 except Exception:
@@ -1172,8 +1280,6 @@ class Handler(BaseHTTPRequestHandler):
                     threading.Timer(0.35, lambda: os._exit(0)).start()
                 return
             if path == "/api/config/player_uid":
-                n = int(self.headers.get("Content-Length") or 0)
-                raw = self.rfile.read(n) if 0 < n < 4096 else b"{}"
                 body = json.loads(raw.decode("utf8") or "{}")
                 uid = int(body.get("player_uid") or 0)
                 if uid <= 0:

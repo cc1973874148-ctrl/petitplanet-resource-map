@@ -223,6 +223,8 @@ def _cleanup_terrain_live():
 
 def capture(pid=None, refresh_terrain=False, *, publish_latest=True):
     from game_process import find_game_process, process_identity
+    from game_profile import get_profile
+    profile = get_profile()
     if pid is None:
         game_identity = find_game_process()
         pid = game_identity["pid"]
@@ -439,7 +441,10 @@ def capture(pid=None, refresh_terrain=False, *, publish_latest=True):
             else:
                 # Internal handoff only. Never pair an old map with new markers.
                 st["_map_terrain"] = {"identity": terrain_ident, "ready": terrain_ok,
-                                      "hash": terrain_hash if terrain_ok else ""}
+                                      "hash": terrain_hash if terrain_ok else "",
+                                      "finished_identity": _terrain_identity(col),
+                                      "profile": profile if profile == get_profile() else None,
+                                      "created": game_identity.get("create_time")}
             # Rotate the live sampling history: it is diagnostic only, but
             # grows without bound (tens of MB) and makes each capture/file
             # scan heavier. Keep about the latest 1MB / 2000 lines.

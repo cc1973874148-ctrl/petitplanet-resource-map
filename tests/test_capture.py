@@ -287,6 +287,35 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.status()["last_error_id"], info["error_id"])
         self.assertEqual(svc.status()["last_error_trigger"], "manual")
 
+    def test_fast_action_replies_consume_the_request_before_dispatch(self):
+        for endpoint in ("/api/codex/cache/clear", "/api/codex/capture", "/api/snapshot/capture"):
+            handler = object.__new__(svc.Handler)
+            handler.server = self.server
+            handler.path = endpoint
+            handler.headers = {"Host": "localhost", "X-PetitPlanet-Action": "1", "Content-Length": "2"}
+            handler.rfile = io.BytesIO(b"{}")
+            timeouts = []
+            handler.connection = SimpleNamespace(gettimeout=lambda: None, settimeout=timeouts.append)
+            with patch.object(svc, "_busy", True), patch.object(handler, "_json") as reply:
+                handler.do_POST()
+                self.assertEqual(reply.call_args.args[0], 409)
+            self.assertEqual(handler.rfile.tell(), 2)
+            self.assertEqual(timeouts[-1], None)
+        self.worker.assert_not_called()
+
+    def test_incomplete_or_invalid_action_body_never_starts_a_capture(self):
+        for length in ("-1", "bad", "4096", "3"):
+            handler = object.__new__(svc.Handler)
+            handler.server = self.server
+            handler.path = "/api/snapshot/capture"
+            handler.headers = {"Host": "localhost", "X-PetitPlanet-Action": "1", "Content-Length": length}
+            handler.connection = SimpleNamespace(gettimeout=lambda: None, settimeout=lambda n: None)
+            handler.rfile = io.BytesIO(b"{}")
+            with patch.object(handler, "_json") as reply:
+                handler.do_POST()
+                self.assertEqual(reply.call_args.args[0], 400)
+        self.worker.assert_not_called()
+
     def test_codex_busy_stopping_and_unwritable_cache(self):
         for key, http, reason in (("_busy", 409, "capture_in_progress"),
                                   ("_stopping", 503, "service_stopping")):
@@ -512,6 +541,120 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.capture_now()["error"], "service_stopping")
         self.assertFalse(Path(svc.LIVE).exists())
         self.assertFalse(svc.set_auto(True)["ok"])
+
+    def _wildlife_frame(self):
+        from test_wildlife_history import frame as visit_frame, add
+        state, candidate, terrain = visit_frame()
+        add(state, 9876)
+        state["_map_terrain"] = candidate
+        self.worker.return_value = state
+        Path(svc.TERRAIN).write_text(json.dumps(terrain))
+
+    def test_wildlife_api_tracks_only_published_frames_and_rejects_stale_edits(self):
+        self.assertEqual(self.request("/api/wildlife")[1]["status"], "empty")
+        self._wildlife_frame()
+        self.assertEqual(self.request("/api/snapshot/capture", {})[0], 200)
+        url = "/api/wildlife"
+        code, data = self.request(url)
+        self.assertEqual((code, data["counts"][0]["n"], data["counts"][0]["fresh"]), (200, 1, 0))
+        self.assertNotIn("not-for-storage", str(data))
+        self.assertNotIn("signature", str(data))
+        self.assertEqual(self.request(url + "?span=notvalid")[0], 400)
+        self.assertEqual(self.request(url + "?island=55555")[0], 409)
+        self.assertNotIn("_map_terrain", self.request("/api/live")[1])
+        payload = dict(action="rename", name="我的岛", revision=data["revision"], island=data["island"])
+        headers = {"X-PetitPlanet-Server-Pid": str(data["server_pid"])}
+        self.assertEqual(self.request(url, payload)[0], 409)
+        self.assertEqual(self.request(url, payload, **headers, Origin="https://other.invalid")[0], 403)
+        self.assertEqual(self.request(url, payload, **headers)[0], 200)
+        self.assertEqual(self.request(url, payload, **headers)[0], 409)
+        self._wildlife_frame()
+        self.audit.side_effect = RuntimeError("failed audit")
+        self.assertFalse(svc.capture_now()["ok"])
+        self.assertEqual(self.request(url)[1]["visits"][0]["samples"], 1)
+        svc.clear_all_caches()
+        self.assertEqual(self.request(url)[1]["status"], "empty")
+        self.assertTrue((self.root / "wildlife.sqlite3").exists())
+        self.audit.side_effect = lambda st: (st, {})
+        self._wildlife_frame()
+        self.assertTrue(svc.capture_now(trigger="auto")["ok"])
+        report = self.request(url)[1]
+        self.assertEqual(len(report["visits"]), 2)
+        self.assertEqual(report["islands"][0]["name"], "我的岛")
+        self.assertEqual(report["counts"][0]["n"], 1)
+
+    def test_wildlife_timer_hotkey_and_button_share_one_counter(self):
+        from test_wildlife_history import add
+        self._wildlife_frame()
+        self.assertEqual(self.request("/api/snapshot/capture", {})[0], 200)
+        self._wildlife_frame()
+        add(self.worker.return_value, 9877)
+        with patch.object(svc, "_wait_for_interval", return_value=True):
+            self.assertTrue(svc.set_auto(True, 30)["ok"])
+            svc._auto_thread.join(3)
+            self.assertFalse(svc._auto_thread.is_alive())
+            svc.set_auto(False)
+        self._wildlife_frame()
+        add(self.worker.return_value, 9877)
+        code, _ = self.request("/api/snapshot/capture", {}, **{"X-PetitPlanet-Trigger":"hotkey"})
+        self.assertEqual(code, 200)
+        self.assertEqual([c.kwargs["trigger"] for c in self.worker.call_args_list],
+                         ["manual", "auto", "hotkey"])
+        report = self.request("/api/wildlife")[1]
+        self.assertEqual(len(report["visits"]), 1)
+        self.assertEqual(report["visits"][0]["samples"], 3)
+        self.assertEqual(sum(r["n"] for r in report["counts"]), 2)
+        self.assertEqual(sum(r["n"] for r in report["counts"] if r["fresh"]), 1)
+
+    def test_wildlife_auto_region_follows_audited_profile(self):
+        for profile in ("domestic", "international", "domestic"):
+            self._wildlife_frame()
+            self.worker.return_value["_map_terrain"]["profile"] = "auto"
+            schema = {"type_count_decoded": 1}
+            if profile == "international":
+                schema["profile"] = profile
+            self.audit.side_effect = lambda st: (st, {"schema": schema})
+            self.assertTrue(svc.capture_now()["ok"])
+            report = self.request("/api/wildlife")[1]
+            self.assertEqual(len(report["islands"]), 1)
+            self.assertEqual(report["island"], 1 if profile == "domestic" else 2)
+        self.assertEqual(len(report["visits"]), 2)
+
+    def test_slow_history_read_does_not_block_or_leak_across_switch(self):
+        import wildlife_history
+        self._wildlife_frame()
+        self.assertTrue(svc.capture_now()["ok"])
+        started, resume = threading.Event(), threading.Event()
+        original = wildlife_history.History.report
+        def delayed(history, *args):
+            result = original(history, *args)
+            started.set()
+            resume.wait(3)
+            return result
+        responses = []
+        with patch.object(wildlife_history.History, "report", delayed):
+            reader = threading.Thread(target=lambda: responses.append(self.request("/api/wildlife")))
+            reader.start()
+            try:
+                self.assertTrue(started.wait(2))
+                self._wildlife_frame()
+                self.worker.return_value["player"].update(uid=99912345, player_uid=99912345)
+                self.assertTrue(svc.capture_now()["ok"])
+            finally:
+                resume.set()
+                reader.join(4)
+        self.assertEqual(responses[0][0], 409)
+        self.assertNotIn("counts", responses[0][1])
+
+    def test_history_io_failure_does_not_fail_the_map_or_write_private_errors(self):
+        self._wildlife_frame()
+        with patch("wildlife_history.History.record", side_effect=OSError("PRIVATE")):
+            result = svc.capture_now(trigger="hotkey")
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.request("/api/live")[0], 200)
+        report = self.request("/api/wildlife")[1]
+        self.assertEqual(report["status"], "unavailable")
+        self.assertNotIn("PRIVATE", str(report))
 
     def test_codex_progress_retained_until_explicit_clear(self):
         Path(svc.STARS).write_text('{"test":1}')

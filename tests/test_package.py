@@ -12,7 +12,7 @@ import zipfile
 from tools import build_portable as portable
 
 
-def launcher_header(revision=4):
+def launcher_header(revision=0x10000):
     # Only the fields read by the preflight check. This fixture is not executable.
     data = bytearray(256)
     data[:2] = b"MZ"
@@ -46,6 +46,7 @@ class PortableTest(unittest.TestCase):
         self.entries = dict.fromkeys(portable.REQUIRED + portable.TABLES, b'{"item":1}')
         self.entries.update(dict.fromkeys(portable.SEED_LAUNCHERS, b"old launcher"))
         self.entries.update({
+            "state/wildlife.sqlite3": b"private", "state/wildlife.sqlite3-wal": b"private",
             "state/terrain.json": json.dumps({**self.names, "grid": "private"}).encode(),
             "state/star_map.json": b"private", "state/game_profile.json": b"private",
             "state/terrain_names.json": b"private", "snapshot_server.py": b"old code",
@@ -64,7 +65,7 @@ class PortableTest(unittest.TestCase):
 
     def test_allowlist_and_reproducibility(self):
         for name in ("runtime/python.exe", "map-assets/config.json", "icons/item.png",
-                     "state/terrain.json", "state/star_map.json", "local.log", "test.py"):
+                     "state/terrain.json", "state/star_map.json", "state/wildlife.sqlite3", "local.log", "test.py"):
             path = self.root / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b"private")
@@ -126,7 +127,7 @@ class PortableTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "seed launcher"):
             self.build_fixture()
         for data in (launcher_header(revision=0), launcher_header(revision=1), launcher_header(revision=2),
-                     launcher_header(revision=3), launcher_header().replace("程序文件".encode("utf-16le"), b""), b"MZ"):
+                     launcher_header(revision=3), launcher_header(revision=4), launcher_header().replace("程序文件".encode("utf-16le"), b""), b"MZ"):
             self.launcher.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "ResourceMapLauncher"):
                 self.build_fixture()

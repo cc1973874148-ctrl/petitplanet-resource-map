@@ -101,6 +101,8 @@ namespace ResourceMapLauncher
             "live_collector.py", "runtime_reader.py", "decode_metadata.py",
             "entity_extract.py", "codex_collector.py", "world_ops.py",
             "build_terrain_height.py", "field_audit.py", "game_profile.py",
+            "wildlife_history.py", "wildlife_species.py",
+            "runtime\\DLLs\\_sqlite3.pyd", "runtime\\DLLs\\sqlite3.dll", "runtime\\Lib\\sqlite3\\__init__.py",
             "runtime\\python.exe", "runtime\\python314.dll", "runtime\\DLLs\\_ctypes.pyd",
             "runtime\\Lib\\encodings\\__init__.py", "runtime\\Lib\\site-packages\\numpy\\__init__.py",
             "runtime\\Lib\\site-packages\\PIL\\__init__.py", "map-assets\\vendor\\three.min.js",

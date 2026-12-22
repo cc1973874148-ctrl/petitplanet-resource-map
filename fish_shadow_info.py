@@ -165,55 +165,151 @@ def collect(snap, reader, entities, fast=None, meta=None):
             f["pos"] = (0.0, 0.0, 0.0)
 
     # group fish-shadow entities
+    return _resolve_groups(entities, fish)
+
+
+def _point(value, dimensions):
+    import math
+
+    if not isinstance(value, (list, tuple)) or len(value) != dimensions:
+        return None
+    try:
+        if all(type(v) in (int, float) and math.isfinite(v) for v in value):
+            return tuple(value)
+    except OverflowError:
+        pass
+    return None
+
+
+def _shadow_groups(entities):
+    # Only small shadows form schools. A normal shadow is an independent
+    # marker even if its size and position coincide with another marker.
     groups = {}
-    for e in entities or []:
-        a = str(e.get("asset_path") or "")
-        al = a.lower()
-        if "3_fish" not in al or "shadow" not in al:
+    seen = set()
+    for e in entities or ():
+        if not isinstance(e, dict):
             continue
-        g = e.get("grid_xy") or []
-        if len(g) < 2:
+        asset = str(e.get("asset_path") or "").lower()
+        if "3_fish" not in asset or "shadow" not in asset:
             continue
-        key = (e.get("config_id"), round(float(g[0]), 2), round(float(g[1]), 2))
-        grp = groups.get(key)
-        if grp is None:
-            grp = {"shadow_config": e.get("config_id"), "shadow_grid": [g[0], g[1]],
-                   "shadow_world": e.get("world_xyz"),
-                   "shadow_guids": [], "shadow_count": 0}
-            groups[key] = grp
-        grp["shadow_guids"].append(str(e.get("guid")))
-        grp["shadow_count"] += 1
+        grid = _point(e.get("grid_xy"), 2)
+        world = _point(e.get("world_xyz"), 3)
+        guid = str(e.get("guid") or "").strip()
+        if not grid or not world or not guid or guid in seen:
+            continue
+        seen.add(guid)
+        cfg = e.get("config_id")
+        small = str(cfg) == "1" or "smallshadow" in asset
+        key = (str(cfg), round(grid[0], 2), round(grid[1], 2)) if small else guid
+        if key not in groups:
+            groups[key] = {"shadow_config": cfg, "shadow_grid": list(grid),
+                           "shadow_world": list(world), "shadow_guids": [], "shadow_count": 0}
+        groups[key]["shadow_guids"].append(guid)
+        groups[key]["shadow_count"] += 1
+    schools = []
+    for row in groups.values():
+        count = row["shadow_count"]
+        # Five or six small shadows form a school. A pile of ten cannot
+        # describe a single school. Split only complete groups; the solver
+        # still requires an independent logical fish before naming each.
+        parts = (count + 5) // 6
+        if parts < 2 or count < parts * 5:
+            schools.append(row)
+            continue
+        guids = sorted(row["shadow_guids"])
+        for n in range(parts):
+            members = guids[n*count//parts:(n+1)*count//parts]
+            schools.append({**row, "shadow_guids": members, "shadow_count": len(members)})
+    return schools
 
-    # One-to-one assignment: a logical fish may drive only one shadow group.
-    # Greedy nearest pairs avoids a close school stealing the same lcfish twice.
-    glist = list(groups.values())
-    pairs = []
-    for gi, grp in enumerate(glist):
-        w = grp.get("shadow_world") or [0, 0, 0]
-        for fi, f in enumerate(fish):
-            if not f["cfg"]:
+
+def _match(edges):
+    """Maximize matched groups, then minimize total 3D distance.
+
+    Start at all unassigned shadows. A path can reclaim an occupied fish by
+    moving its previous owner elsewhere, subtracting its old assignment cost.
+    Only nearby shadows have edges, so no dense cost matrix is needed.
+    """
+    from collections import deque
+
+    chosen, owner = {}, {}
+    while True:
+        cost = {i: 0.0 for i, row in enumerate(edges) if row and i not in chosen}
+        queue = deque(cost)
+        parent = {}
+        best, end = float("inf"), None
+        while queue:
+            i = queue.popleft()
+            for fid, (distance, _) in edges[i].items():
+                candidate = cost[i] + distance
+                other = owner.get(fid)
+                if other is None:
+                    if candidate < best:
+                        best, end = candidate, (i, fid)
+                elif other != i:
+                    delta = candidate - edges[other][fid][0]
+                    if delta < cost.get(other, float("inf")) - 1e-10:
+                        cost[other] = delta
+                        parent[other] = i
+                        queue.append(other)
+        if end is None:
+            break
+        i, fid = end
+        while True:
+            old = chosen.get(i)
+            chosen[i], owner[fid] = fid, i
+            if old is None:
+                break
+            i, fid = parent[i], old
+
+    result = {}
+    for i, fid in chosen.items():
+        d, fish = edges[i][fid]
+        # A spare, equally close fish makes the identity ambiguous.
+        if not any(k not in owner and abs(x - d) < 1e-10 for k, (x, _) in edges[i].items()):
+            result[i] = (d, fish)
+    return result
+
+
+def _resolve_groups(entities, fish):
+    import math
+
+    glist = _shadow_groups(entities)
+    edges = [{} for _ in glist]
+    species, conflicts = {}, set()
+    for f in fish or ():
+        if not isinstance(f, dict):
+            continue
+        fid = str(f.get("fish_id") or "").strip()
+        pos = _point(f.get("pos"), 3)
+        # collect() uses (0, 0, 0) for missing positions. Never substitute
+        # the origin for an unknown location.
+        if not fid or fid == "0" or not f.get("cfg") or not pos or not any(pos):
+            continue
+        if species.setdefault(fid, str(f["cfg"])) != str(f["cfg"]):
+            # Conflicting species for one identity cannot be disambiguated
+            # by geometry. Keep the shadows, but do not guess the species.
+            conflicts.add(fid)
+            continue
+        for i, group in enumerate(glist):
+            distance = math.dist(group["shadow_world"], pos)
+            if distance > 4.0:
                 continue
-            p = f["pos"]
-            d = ((p[0]-w[0])**2 + (p[1]-w[1])**2 + (p[2]-w[2])**2) ** 0.5
-            if d <= 4.0:
-                pairs.append((d, gi, fi))
-    pairs.sort(key=lambda x: x[0])
-    used_g = set()
-    used_f = set()
-    assign = {}
-    for d, gi, fi in pairs:
-        if gi in used_g or fi in used_f:
-            continue
-        used_g.add(gi)
-        used_f.add(fi)
-        assign[gi] = (d, fish[fi], "move")
-
+            # Duplicate observations of one logical fish share one vertex.
+            old = edges[i].get(fid)
+            if old is None or distance < old[0]:
+                edges[i][fid] = (distance, f)
+    if conflicts:
+        for row in edges:
+            for fid in conflicts.intersection(row):
+                del row[fid]
+    assign = _match(edges)
     out = []
     for gi, grp in enumerate(glist):
         item = dict(grp)
         hit = assign.get(gi)
         if hit:
-            d, best, how = hit
+            d, best = hit
             item.update({
                 "fish_config": best["cfg"],
                 "logical_fish_id": best["fish_id"],
@@ -222,9 +318,9 @@ def collect(snap, reader, entities, fast=None, meta=None):
                 "color_id": best.get("color_id", 0),
                 "rainbow": bool(best.get("color_id", 0)),
                 "is_fish_king": bool(best.get("is_fish_king", False)),
-                "lcfish_addr": hex(best["lcfish"]),
+                "lcfish_addr": hex(best["lcfish"]) if best.get("lcfish") else None,
                 "match_distance": round(d, 4),
-                "matched_by": how,
+                "matched_by": "move",
                 "matched": True,
             })
         else:

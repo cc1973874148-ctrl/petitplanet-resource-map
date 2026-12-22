@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0.4"
+VERSION = "1.1.1.0"
 SEED_SHA256 = "d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb"
 LAUNCHER = "launcher/bin/Release/net48/ResourceMapLauncher.exe"
 SEED_LAUNCHERS = ("PetitPlanetMap.exe", "星布谷地资源地图.exe")
@@ -24,6 +24,7 @@ CODE = (
     "fish_shadow_info.py", "live_collector.py", "runtime_reader.py", "decode_metadata.py",
     "entity_extract.py", "codex_collector.py", "world_ops.py", "build_terrain_height.py",
     "field_audit.py", "game_profile.py",
+    "wildlife_history.py", "wildlife_species.py",
 )
 # Package only end-user instructions and required notices. Repository
 # documentation, release history and preview images stay outside the app.
@@ -37,6 +38,7 @@ TREES = ("runtime/", "map-assets/hitmasks/", "icons/")
 REQUIRED = (
     "runtime/python.exe", "runtime/python314.dll", "runtime/LICENSE.txt",
     "runtime/DLLs/_ctypes.pyd", "runtime/Lib/encodings/__init__.py",
+    "runtime/DLLs/_sqlite3.pyd", "runtime/DLLs/sqlite3.dll", "runtime/Lib/sqlite3/__init__.py",
     "runtime/Lib/site-packages/PIL/__init__.py", "runtime/Lib/site-packages/numpy/__init__.py",
     "map-assets/models-3d.json", "map-assets/site-map.json", "map-assets/vendor/three.min.js",
     "map-assets/hitmasks/manifest.json", "map-assets/textures/stone-path.png",

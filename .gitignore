@@ -6,6 +6,7 @@ dist/
 
 # Per-account capture/state data
 state/
+wildlife.sqlite3*
 
 # Local launcher build output
 launcher/bin/

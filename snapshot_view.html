@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>星布谷地 · 资源地图 v1.1.0.4 · yueying维护版</title>
+  <title>星布谷地 · 资源地图 v1.1.1.0 · yueying维护版</title>
   <style>
     :root { --bg:#f3ecd9; --panel:#fffaf0; --text:#4b3a28; --muted:#8b775c; --line:#e7d7b9; --soft:#f4ebd7; --red:#c13d2e; --green:#5f8f4e; --blue:#3d6f97; --gold:#d8a64c; --shadow:0 12px 32px rgba(96,72,38,.10); }
     * { box-sizing:border-box; }
@@ -359,6 +359,97 @@
     #feedbackCopy { background:#51793e; color:white; border:1px solid #426231; }
     #feedbackCopy:hover { background:#406330; }
     #feedbackCopyStatus { font-size:12px; line-height:1.4; }
+    /* Wildlife history is opened on demand and never takes map space. */
+    .wild-open { margin-left:auto; display:inline-flex; gap:4px; align-items:center; cursor:pointer;
+      color:#355d36; background:#e7f0d8; border:1px solid #becfa9; font-size:12px; font-weight:700;
+      line-height:1.25; padding:4px 9px; border-radius:18px; white-space:nowrap; }
+    .wild-open:hover { border-color:var(--green); }
+    .wild-open + #bioReset { margin-left:0; }
+    .wild-compact { display:none; }
+    .wild { --ink:#38613c; --wash:#e8efd9; --quiet:#746149; --violet:#8150a4; --amber:#926115;
+      width:min(932px,96vw); max-width:96vw; max-height:94dvh; padding:0;
+      border:1px solid var(--line); border-radius:22px; background:var(--panel); color:var(--text);
+      box-shadow:0 24px 76px #1c282c40; font:inherit; font-variant-numeric:tabular-nums; overscroll-behavior:contain; }
+    .wild::backdrop { background:rgba(20,36,34,.36); }
+    .wild [hidden] { display:none !important; }
+    .wild-top,.wild-line,.wild-filters,.wild-edit,.wild-name,.wild-chips { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+    .wild-top { position:sticky; top:0; z-index:4; padding:17px 23px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
+    .wild-top h2 { display:flex; align-items:center; gap:9px; font-size:21px; margin:0; }
+    .wild-top svg { height:28px; width:28px; color:var(--ink); }
+    .wild-state { color:var(--quiet); font-size:12px; }
+    .wild button,.wild select,.wild input { padding:6px 12px; border-radius:10px; border:1px solid var(--line);
+      color:var(--text); background:var(--panel); box-shadow:none; font-size:13px; min-height:33px; max-width:100%; }
+    .wild button,.wild select { cursor:pointer; }
+    .wild button:hover,.wild select:hover { border-color:var(--green); }
+    .wild button:focus-visible,.wild select:focus-visible,.wild input:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    .wild button:disabled { cursor:default; opacity:.6; }
+    .wild #wildClose { margin-left:auto; border-radius:50%; color:var(--quiet); font-size:21px; padding:0; width:34px; line-height:1.1; }
+    .wild .wild-primary { background:var(--ink); color:var(--panel); border-color:transparent; font-weight:700; }
+    .wild-main { padding:16px 24px 20px; }
+    .wild #wildNotice { margin:0; padding:16px 24px; color:var(--quiet); }
+    .wild #wildIsland { max-width:min(285px,100%); font-weight:bold; }
+    .wild #wildSpan { margin-left:auto; }
+    .wild #wildManage { color:var(--ink); }
+    .wild .wild-source { margin:8px 0 14px; min-height:18px; color:var(--quiet); font-size:12px; }
+    .wild-edit { background:var(--soft); border-radius:13px; padding:12px; margin:0 0 15px; font-size:13px; }
+    .wild-edit .wild-line { width:100%; }
+    .wild-edit input,.wild-edit select { min-width:0; max-width:65%; }
+    .wild-note { margin:0; color:var(--quiet); font-size:12px; line-height:1.6; }
+    .wild-sum { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin:0 0 16px; }
+    .wild-sum button { text-align:left; padding:10px 16px 12px; border-radius:14px; background:transparent; display:grid; gap:1px; }
+    .wild-sum strong { font:700 28px/1.16 "Trebuchet MS",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+    .wild-sum small { color:var(--quiet); font-size:12px; }
+    .wild-sum button[aria-pressed="true"] { color:var(--ink); background:var(--wash); border-color:var(--green); }
+    .wild-filters { justify-content:space-between; margin:0 0 12px; }
+    .wild-chips { gap:4px; }
+    .wild-chips button { padding:4px 12px; font-weight:600; border:1px solid transparent; border-radius:18px; }
+    .wild-chips button[aria-pressed="true"] { background:var(--ink); color:var(--panel); }
+    .wild-filters input { width:165px; }
+    .wild-breakdown { display:grid; grid-template-columns:1.4fr 1fr; gap:26px; padding:13px 0 16px; border-top:1px dashed var(--line); }
+    .wild-breakdown h3 { display:flex; justify-content:space-between; gap:8px; margin:0 0 8px; font-size:13px; }
+    .wild-breakdown h3 small { color:var(--quiet); font-weight:400; font-size:12px; }
+    .wild-bar { display:flex; overflow:hidden; height:8px; border-radius:9px; background:var(--soft); gap:2px; }
+    .wild-key { display:flex; gap:6px 14px; flex-wrap:wrap; font-size:12px; margin-top:7px; color:var(--quiet); }
+    .wild-key span { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+    .wild-key i,.wild-color::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--tone); }
+    .wild-key b { font-size:14px; color:var(--text); }
+    .wild-table { overflow:auto; max-height:clamp(195px,35vh,456px); border:1px solid var(--line); border-radius:12px; }
+    .wild-table table { width:100%; font-size:13px; white-space:nowrap; border-spacing:0; text-align:right; }
+    .wild-table th,.wild-table td { padding:8px 12px; }
+    .wild-table th { position:sticky; top:0; z-index:2; text-align:inherit; background:var(--soft); color:var(--quiet); font-size:12px; font-weight:600; }
+    .wild-table th:first-child { left:0; z-index:3; }
+    .wild-table td:first-child:not([colspan]) { position:sticky; left:0; z-index:1; background:var(--panel); }
+    .wild-table tbody tr:hover td:first-child { background:var(--wash); }
+    .wild-table tr + tr td { border-top:1px solid var(--line); }
+    .wild-table :is(th,td):nth-child(-n+2) { text-align:left; }
+    .wild-table tbody tr:hover { background:var(--wash); }
+    .wild-table .wild-name { flex-wrap:nowrap; gap:8px; font-weight:600; }
+    .wild-table .wild-name img { width:31px; height:28px; object-fit:contain; }
+    .wild-table .wild-color { display:inline-flex; gap:6px; align-items:center; }
+    .wild-table .gold { color:var(--amber); }
+    .wild-table .purple { color:var(--violet); }
+    .wild-table .dim { color:var(--muted); }
+    .wild-foot { margin-top:11px; }
+    html[data-theme="dark"] .wild { --ink:#a5d68f; --wash:#20483f; --quiet:#afc7c9; --violet:#dab2fb; --amber:#eec574; }
+    html[data-theme="dark"] .wild-open { color:#b4e3a0; background:#1a413a; border-color:#315866; }
+    @media(max-width:760px) {
+      .wild-compact {display:inline-flex; margin:0;}
+      .wild-main { padding:12px; }
+      .wild-top { padding:12px; }
+      .wild-top h2 { font-size:18px; }
+      .wild #wildSpan { margin-left:0; }
+      .wild-breakdown { grid-template-columns:1fr; gap:13px; }
+      .wild-sum { gap:5px; }
+      .wild-sum button { padding:8px; font-size:12px; }
+      .wild-sum strong { font-size:22px; }
+      .wild-sum small { font-size:11px; }
+      .wild-chips button { padding-inline:8px; }
+      .wild-filters input { width:100%; }
+      .wild-table th,.wild-table td { padding-inline:8px; }
+      .wild-table :is(th,td):first-child:not([colspan]) { box-shadow:1px 0 var(--line); }
+      .wild-table .wild-name { white-space:normal; width:clamp(98px,27vw,148px); overflow-wrap:anywhere; }
+      .wild-table .wild-name img { flex-shrink:0; }
+    }
   </style>
 </head>
 <body>
@@ -553,7 +644,7 @@
       <div class="brand">
         <svg class="brand-ico" viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg>
         <div>
-          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.4 · yueying维护版</span></h1>
+          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.1.0 · yueying维护版</span></h1>
           <p class="sub" id="subtitle">北京时间 — | — 个有效实体 | — 个有效生物</p>
         </div>
       </div>
@@ -579,6 +670,7 @@
         </select>
         <label class="check"><input id="labelToggle" type="checkbox" checked>矿体/玩家标注</label>
         <label class="view-switch" title="透视 / 正交投影切换"><span>透视</span><input id="orthoToggle" type="checkbox"><span class="switch" aria-hidden="true"></span><span>正交</span></label>
+        <button type="button" class="wild-open wild-compact" aria-haspopup="dialog">生物统计</button>
         <button type="button" id="themeToggle" class="pill theme-btn" title="切换日间/夜间主题" aria-pressed="false">☾ 夜间</button>
       </div>
     </header>
@@ -611,7 +703,7 @@
         </section>
         <div class="sidebar-cards">
         <section class="card bio-card">
-          <h2><svg class="h-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-creature"/></svg>生物 <small>点选筛选</small><button type="button" id="bioReset" class="legend-reset" title="重置生物筛选">重置</button></h2>
+          <h2><svg class="h-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-creature"/></svg>生物 <small>点选筛选</small><button type="button" class="wild-open" aria-haspopup="dialog" id="wildOpen"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V8m5 5V3m5 10V6" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>统计</button><button type="button" id="bioReset" class="legend-reset" title="重置生物筛选">重置</button></h2>
           <div class="bio-row"><span class="bio-label">类型</span><div id="bioTypes" class="bio-chips"></div></div>
           <div class="bio-row"><span class="bio-label">星级</span><div id="bioStars" class="bio-chips"></div></div>
           <div class="bio-row"><span class="bio-label">品质</span><div id="bioQualities" class="bio-chips"></div></div>
@@ -678,6 +770,64 @@
       </div>
     </div>
   </main>
+  <template id="wildTemplate">
+    <dialog class="wild" id="wildDialog" aria-labelledby="wildTitle">
+      <header class="wild-top">
+        <h2 id="wildTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-creature"/></svg>生物统计</h2>
+        <span id="wildState" class="wild-state"></span>
+        <button type="button" id="wildClose" aria-label="关闭生物统计" autofocus>×</button>
+      </header>
+      <p id="wildNotice" role="status">正在读取本地记录…</p>
+      <div class="wild-main" hidden>
+        <div class="wild-line">
+          <select id="wildIsland" aria-label="选择岛屿"></select>
+          <select id="wildVisit" aria-label="选择到访记录"></select>
+          <button id="wildManage" type="button" aria-expanded="false" aria-controls="wildEditor">管理记录</button>
+          <select id="wildSpan" aria-label="统计时段">
+            <option value="all">全部时间</option><option value="today">今天</option><option value="week">近 7 天</option>
+          </select>
+        </div>
+        <p id="wildSource" class="wild-source"></p>
+        <div id="wildEditor" class="wild-edit" hidden>
+          <form id="wildRename" class="wild-line">
+            <label for="wildName">岛屿名称</label>
+            <input id="wildName" type="text" maxlength="24" autocomplete="off" placeholder="例如，我的岛" required>
+            <button type="submit" class="wild-primary">保存名称</button>
+          </form>
+          <form id="wildMove" class="wild-line">
+            <label for="wildTransfer">本段移到</label>
+            <select id="wildTransfer" required></select>
+            <button type="submit">确认移动这一段</button>
+          </form>
+          <p class="wild-note" id="wildHelp"></p>
+        </div>
+        <div class="wild-sum" role="group" aria-label="统计范围">
+          <button type="button" data-scope="all" aria-pressed="true">全部记录<strong></strong><small></small></button>
+          <button type="button" data-scope="base" aria-pressed="false">初见存量<strong></strong><small>每段首次抓到</small></button>
+          <button type="button" data-scope="fresh" aria-pressed="false">后续新增<strong></strong><small>之后首次出现</small></button>
+        </div>
+        <div class="wild-filters">
+          <div class="wild-chips" role="group" aria-label="筛选生物类型">
+            <button type="button" data-type="all" aria-pressed="true">全部</button>
+            <button type="button" data-type="fish" aria-pressed="false">鱼类</button>
+            <button type="button" data-type="insect" aria-pressed="false">昆虫</button>
+            <button type="button" data-type="coast" aria-pressed="false">海滩生物</button>
+          </div>
+          <input id="wildSearch" type="search" aria-label="搜索生物" placeholder="搜索名称或编号" autocomplete="off">
+        </div>
+        <div class="wild-breakdown">
+          <div id="wildStars"></div><div id="wildColors"></div>
+        </div>
+        <div class="wild-table" tabindex="0" aria-label="物种明细">
+          <table>
+            <thead><tr><th>生物</th><th>品质</th><th>数量</th><th>新增</th><th>1 星</th><th>2 星</th><th>3 星</th><th>炫彩</th><th>未知星级</th></tr></thead>
+            <tbody id="wildRows"></tbody>
+          </table>
+        </div>
+        <p class="wild-note wild-foot">同一只只记一次，一群鱼算一组。新增按首次观测时间统计，两次抓取之间可能有遗漏。时间按北京时间显示。</p>
+      </div>
+    </dialog>
+  </template>
   <section id="serviceNotice" class="card" role="status" hidden style="margin:24px auto;width:min(92%,480px)">
     <h2 id="serviceTitle"></h2>
     <p id="serviceMessage"></p>
@@ -688,7 +838,7 @@
 
   <script src="/map-assets/vendor/three.min.js"></script>
   <script>
-const APP_VERSION="v1.1.0.4";
+const APP_VERSION="v1.1.1.0";
 const APP_EDITION=APP_VERSION+" · yueying维护版";
 document.getElementById("appTitleVersion").textContent=APP_EDITION;
 document.title="星布谷地 · 资源地图 "+APP_EDITION;
@@ -2039,6 +2189,8 @@ function cropSoilSet(entities){
 function isOriginGhost(e){
   const w=e.world_xyz;
   if(!w || Math.abs(w[0])>=3 || Math.abs(w[1])>=3 || Math.abs(w[2])>=3) return false;
+  // Fish at a travel-map origin are not shop or scene placeholders.
+  if(kindOf(e)==="fish") return false;
   const g=Number(e.guid)||0;
   return g>=1e15;
 }
@@ -2058,29 +2210,63 @@ function isStationHelper(e){
     cfg==="150363" || a.includes("1502bigua_shiheyigongjujia") ||
     cfg==="20025" || a.includes("xiaofenbobodanhao");
 }
-// A small fish shadow is a school: 5-6 small-shadow entity instances at the
-// same grid represent ONE shadow. The renderer already merges them with this
-// key; counts/filters must use the same identity.
 function fishShadowClassOf(e){
-  const a=String(e&&e.asset_path||"").toLowerCase();
-  return (a.includes("bigshadow")||a.includes("_big"))?"big":(a.includes("mediumshadow")?"medium":(a.includes("smallshadow")?"small":"medium"));
+  const a=String(e.asset_path||"").toLowerCase();
+  if(a.includes("smallshadow") || Number(e.config_id)===1) return "small";
+  if(a.includes("bigshadow") || a.includes("_big") || Number(e.config_id)===3) return "big";
+  return "medium";
 }
-function fishShadowGroupKey(e){
-  if(!e || !e.grid_xy) return "";
-  return fishShadowClassOf(e)+"|"+Number(e.grid_xy[0]).toFixed(2)+"|"+Number(e.grid_xy[1]).toFixed(2);
+// Build one index from surviving entities. Never infer species from position:
+// several fish can share a grid, and config 1/2/3 describes a shadow only.
+function indexFish(d){
+  const previous=state.fishInfoByGuid.get(state.selected);
+  const byShadow=new Map(), groups=new Map();
+  for(const fg of d.fish_groups||[]){
+    for(const guid of fg.shadow_guids||[]) byShadow.set(String(guid),fg);
+  }
+  state.fishInfoByGuid=new Map();
+  for(const e of d.entities||[]){
+    if(kindOf(e)!=="fish" || e.guid==null || e.guid==="" || state.byGuid.get(e.guid)!==e) continue;
+    if(!Number.isFinite(e.grid_xy?.[0]) || !Number.isFinite(e.grid_xy?.[1])) continue;
+    if(state.contained.has(e.guid) || isHiddenEntity(e) || isStationHelper(e)) continue;
+    const source=byShadow.get(String(e.guid));
+    const direct=!source && !/shadow/i.test(e.asset_path||"") && Number(e.config_id)>3;
+    const cfg=direct ? e.config_id : source?.fish_config;
+    const matched=source?.matched!==false && Number.isSafeInteger(Number(cfg)) && Number(cfg)>3;
+    // Legacy snapshots without a group table can still represent a small
+    // school. An ordinary shadow is always independent, even at the same spot.
+    const key=source || (!direct && fishShadowClassOf(e)==="small"
+      ? "school:"+e.grid_xy[0].toFixed(2)+","+e.grid_xy[1].toFixed(2) : e);
+    let fg=groups.get(key);
+    if(!fg){
+      const info=direct ? {...e, star:e.star??e.virtual_stars, size_scale:e.size_scale??e.sizeScale,
+        rainbow:e.rainbow || bioIsRainbow(e)} : source;
+      fg={...(matched?info:{}), fish_config:matched?cfg:null, shadow_guids:[]};
+      groups.set(key,fg);
+    }
+    fg.shadow_guids.push(e.guid);
+    state.fishInfoByGuid.set(e.guid,fg);
+  }
+  state.fishGroups=[...groups.values()];
+  const current=state.fishInfoByGuid.get(state.selected);
+  if(previous && (!current || String(previous.fish_config)!==String(current.fish_config) ||
+    (previous.logical_fish_id && String(previous.logical_fish_id)!==String(current.logical_fish_id)))) state.selected=null;
+  if(current && state.selected!=null) state.selected=current.shadow_guids[0];
+  if(state.noticeFish!==state.selected) state.noticeFish=null;
+}
+function fishRepresentative(e){
+  return e.guid!=null && state.fishInfoByGuid.get(e.guid)?.shadow_guids[0]===e.guid && state.byGuid.get(e.guid)===e;
 }
 function fishShadowCounts(entities){
-  let entityCount=0; const keys=new Set();
-  for(const e of (entities||[])){
+  let entityCount=0, groupCount=0;
+  for(const e of entities||[]){
     if(kindOf(e)!=="fish") continue;
     entityCount++;
-    const key=fishShadowGroupKey(e);
-    keys.add(key || ("guid:"+(e.guid??entityCount)));
+    if(fishRepresentative(e)) groupCount++;
   }
-  return {entityCount, groupCount:keys.size};
+  return {entityCount,groupCount};
 }
 function kindCountsFrom(data){
-  const fishSeen=new Set();
   const counts={};
   let reefHoles=0;
   const contained=computeContained(data.entities||[]).set;
@@ -2091,11 +2277,7 @@ function kindCountsFrom(data){
     const k=kindOf(e);
     if(DECORATION_KINDS.has(k) || IGNORED_KINDS.has(k)) continue;
     if(k==="reef"){ reefHoles++; continue; }
-    if(k==="fish"){
-      const fk=fishShadowGroupKey(e);
-      if(fk && fishSeen.has(fk)) continue;
-      if(fk) fishSeen.add(fk);
-    }
+    if(k==="fish" && state.data===data && !fishRepresentative(e)) continue;
     counts[k]=(counts[k]||0)+1;
   }
   if(reefHoles){
@@ -2292,11 +2474,23 @@ function ensureCameraDistance(){
   // staying well short of the 1.0x wide-angle distortion.
   cam.dist=Math.max(340, Math.hypot(b.x1-b.x0, b.y1-b.y0)*1.8);
 }
+// Cache the unobstructed area on layout changes, never on every frame.
+let mapArea=null;
+function measureMapArea(){
+  const cards=document.querySelector(".sidebar-cards"), bar=document.querySelector(".bottom-bar");
+  const header=document.querySelector(".head");
+  // A final ResizeObserver callback can run after a stale tab is cleared.
+  if(state.sessionEnded || !cards || !bar || !header){ mapArea=null; return; }
+  const right=cards.getBoundingClientRect().left || VW;
+  const top=header.getBoundingClientRect().bottom;
+  const bottom=bar.classList.contains("folded") ? VH : bar.getBoundingClientRect().top;
+  mapArea={right,top,bottom};
+}
 // Exact fit for the current perspective camera: project the actual terrain
 // cells (top and bottom corners) and solve zoom/pan from their screen bounds.
 // A bounding box with the maximum map height overestimates and leaves the map
 // too small, so use the real cells when available.
-function fitZoomForTerrain(){
+function fitZoomForTerrain(protectFish=false){
   const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
   const dist=Math.max(1, cam.dist||340);
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
@@ -2308,6 +2502,18 @@ function fitZoomForTerrain(){
     const sx=xr*k, sy=(zr*sp-h*cp)*k;
     minX=Math.min(minX,sx); maxX=Math.max(maxX,sx); minY=Math.min(minY,sy); maxY=Math.max(maxY,sy);
   };
+  // Look at the new frame, including fish that an older terrain boundary
+  // temporarily excluded. Only home / first fit may adjust the camera.
+  const bounds=state.meta?.island_bounds;
+  if(protectFish && state.data && bounds?.length===4){
+    for(const e of frameEntities.get(state.data) || state.data.entities || []){
+      const xy=e.grid_xy;
+      if(!xy || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1]) ||
+         kindOf(e)!=="fish" || !insideIslandMargin(e,bounds) || isHiddenEntity(e)) continue;
+      include(xy[0],xy[1],.2);
+    }
+  }
+  const fishLeft=minX, fishRight=maxX, fishTop=minY, fishBottom=maxY;
   if(terrainCells.length){
     for(const cell of terrainCells){
       for(const dx of [-0.5,0.5]) for(const dy of [-0.5,0.5]){
@@ -2319,8 +2525,24 @@ function fitZoomForTerrain(){
     const b=islandBox(), hmax=Math.max(3, state.maxHeight||3)*unitH;
     for(const x of [b.x0,b.x1]) for(const y of [b.y0,b.y1]) for(const h of [0,hmax]) include(x,y,h);
   }
-  const zoom=Math.min(VW*0.94/Math.max(1,maxX-minX), VH*0.9/Math.max(1,maxY-minY));
-  return {zoom, panX:-(minX+maxX)/2*zoom, panY:-(minY+maxY)/2*zoom};
+  const w=Math.max(1,maxX-minX), h=Math.max(1,maxY-minY);
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  let zoom=Math.min(VW*.94/w,VH*.9/h), dx=0, dy=0;
+  if(fishLeft<=fishRight){
+    // Allow space for the split icons, without shrinking normal views.
+    // Do not query layout while the user pans or the map repaints.
+    const {right,top,bottom}=mapArea || {right:VW,top:0,bottom:VH};
+    const pad=Math.min(76*fishIconScaleValue()+28,right*.18), gap=Math.min(76,(bottom-top)*.18);
+    if(right>240 && (VW/2+(fishLeft-cx)*zoom<pad || VW/2+(fishRight-cx)*zoom>right-pad)){
+      zoom=Math.min(zoom,(right-2*pad)/w);
+      dx=(right-VW)/2;
+    }
+    if(bottom-top>180 && (VH/2+(fishTop-cy)*zoom<top+gap || VH/2+(fishBottom-cy)*zoom>bottom-gap)){
+      zoom=Math.min(zoom,(bottom-top-2*gap)/h);
+      dy=(top+bottom-VH)/2;
+    }
+  }
+  return {zoom,panX:dx-cx*zoom,panY:dy-cy*zoom};
 }
 function isPlanMode(){ return state.extent==="plan"; }
 function fitIsland(){
@@ -2328,7 +2550,7 @@ function fitIsland(){
   ensureCameraDistance();
   const ib=islandBox();
   cam.tx=ib.cx; cam.tz=ib.cy;
-  const f=fitZoomForTerrain();
+  const f=fitZoomForTerrain(true);
   cam.zoom=f.zoom; cam.panX=f.panX; cam.panY=f.panY;
 }
 function fitFollow(){
@@ -2348,6 +2570,7 @@ function fitForExtent(){
 function setupCanvas(){
   VW=stage.clientWidth; VH=stage.clientHeight;
   if(!VW||!VH) return;
+  measureMapArea();
   DPR=Math.min(1.25, window.devicePixelRatio||1);
   canvas.width=Math.round(VW*DPR); canvas.height=Math.round(VH*DPR);
   models2dCanvas.width=Math.round(VW*DPR); models2dCanvas.height=Math.round(VH*DPR);
@@ -3189,23 +3412,10 @@ const CREATURE_QUALITY={
   "44107":"gold"  // 豹纹守宫：游戏内金色品质
 };
 const QUALITY_BG={gold:"#c8a13c",purple:"#a57ba7",white:"#dbd5c4",rainbow:"#e8b8ff","":"#dbd5c4"};
-function relatedFish(e){
-  if(!e || !state.data || !/shadow/i.test(e.asset_path||"")) return null;
-  const g=e.grid_xy; if(!g) return null;
-  let best=null, bd=2.2;
-  for(const o of state.data.entities||[]){
-    if(!o.grid_xy || o===e || /shadow/i.test(o.asset_path||"")) continue;
-    const cfg=Number(o.config_id||0);
-    if(!(cfg>=41000 && cfg<43000)) continue;
-    const d=Math.hypot(o.grid_xy[0]-g[0], o.grid_xy[1]-g[1]);
-    if(d<bd){ bd=d; best=o; }
-  }
-  return best;
-}
 function bioQuality(e){
   if(!e) return "";
   const fishInfo=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-  if(fishInfo && fishInfo.fish_config) return fishQuality(fishInfo);
+  if(fishInfo) return fishQuality(fishInfo);
   if(/shadow/i.test(e.asset_path||"")) return "";
   // Rainbow/color is a separate star category, not a quality. Quality always
   // falls through to the species/base quality (white/purple/gold).
@@ -3228,7 +3438,6 @@ function bioQuality(e){
   const lvl=Number(e.level||0);
   if(lvl>=5) return "gold";
   if(lvl>=4) return "purple";
-  if(/shadow/i.test(a)){ const f=relatedFish(e); if(f) return bioQuality(f); }
   return "white";
 }
 function bioGlowColor(q){
@@ -3290,7 +3499,7 @@ function fishStar(fishInfo){
   if(!fishInfo) return 0;
   if(fishInfo.star!=null){
     const n=Math.round(Number(fishInfo.star)||0);
-    if(n>0) return Math.max(1, Math.min(4, n));
+    if(n>=1 && n<=3) return n;
   }
   return starFromScale(fishInfo.size_scale);
 }
@@ -3309,10 +3518,9 @@ function fishIsRainbow(fg){ return !!(fg && (fg.rainbow || Number(fg.color_id||0
 function bioIsRainbow(e){
   if(!e) return false;
   const fishInfo=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-  if(fishInfo && fishInfo.fish_config) return fishIsRainbow(fishInfo);
+  if(fishInfo) return fishIsRainbow(fishInfo);
   if(Number(e.color_id ?? e.colorId ?? 0) > 0) return true;
   if(e.quality==="rainbow" || e.quality==="彩" || e.is_iridescent) return true;
-  if(/shadow/i.test(e.asset_path||"")){ const f=relatedFish(e); return f?bioIsRainbow(f):false; }
   return false;
 }
 function bioVisualQuality(e){ return bioIsRainbow(e) ? "rainbow" : bioQuality(e); }
@@ -3347,7 +3555,9 @@ function bioPass(e){
   if(st===0){ if(state.bioStars.size<BIO_STAR_DEFS.length) return false; }
   else if(!state.bioStars.has(String(st))) return false;
   // Quality is the base quality for normal creatures.
-  return state.bioQualities.has(bioQuality(e));
+  const q=bioQuality(e);
+  if(type==="fish" && !q) return state.bioQualities.size===BIO_QUALITY_DEFS.length;
+  return state.bioQualities.has(q);
 }
 function drawStarPip(g,cx,cy,r){
   // Five-point gold star with a soft gradient, dark outline and specular dot.
@@ -3596,102 +3806,108 @@ function fishOutlineFor(img,color){
   fishOutlineCache.set(key,c);
   return c;
 }
-function fishGroupInfoFor(cls,gx,gy,guid){
-  const want=cls==="small"?1:(cls==="medium"?2:3);
-  // Prefer the exact entity-to-group mapping. The old class+grid-only match
-  // could return another species when two fish groups shared a cell.
-  if(guid!=null){
-    for(const fg of (state.fishGroups||[])){
-      if((fg.shadow_guids||[]).some(g=>String(g)===String(guid))) return fg;
-    }
-  }
-  for(const fg of (state.fishGroups||[])){
-    if(Number(fg.shadow_config)!==want) continue;
-    const g=fg.shadow_grid||[];
-    if(g.length>=2 && Math.abs(Number(g[0])-gx)<0.15 && Math.abs(Number(g[1])-gy)<0.15) return fg;
-  }
-  return null;
-}
 function fishDisplayName(fg){
   const cfg=String(fg&&fg.fish_config||"");
-  return (state.namesByConfig&&state.namesByConfig[cfg]) || (state.officialNamesByConfig&&state.officialNamesByConfig[cfg]) || (cfg?("鱼种 "+cfg):"未知鱼");
-}
-function fishDisplayIcon(fg){
-  if(!fg || !fg.fish_config) return "";
-  return iconHrefFor({config_id:fg.fish_config, asset_path:""});
+  return (state.namesByConfig&&state.namesByConfig[cfg]) || (state.officialNamesByConfig&&state.officialNamesByConfig[cfg]) || (cfg?("鱼种 "+cfg):"未识别鱼影");
 }
 function fishQuality(fg){
-  if(!fg || !fg.fish_config) return "white";
-  // Rainbow is a star category; quality is the species' base quality.
-  const cfg=String(fg.fish_config);
-  let q=(state.qualityByConfig && state.qualityByConfig[cfg]) || "";
-  if(!q && state.qualityByName) q=state.qualityByName[fishDisplayName(fg)] || "";
-  if(!q && fg.is_fish_king) q="gold";
-  return q || "white";
+  if(!fg?.fish_config) return "";
+  const valid=entry=>{
+    const q=entry?.quality??entry;
+    return q==="white" || q==="purple" || q==="gold" ? q : "";
+  };
+  return valid(state.qualityByConfig[fg.fish_config]) || valid(fg.quality)
+    || valid(state.qualityByName[fishDisplayName(fg)]) || (fg.is_fish_king?"gold":"");
+}
+// Measure the current sprite (including stars) or its named fallback once.
+// All offsets below are canvas pixels. Grid coordinates remain untouched.
+function measureFish(it){
+  const fg=it.fishInfo, scale=fishIconScaleValue(), z=cam.zoom*.85*it.persp;
+  const img=fg.fish_config && iconImageFor({config_id:fg.fish_config,asset_path:""});
+  if(img){
+    const h=clamp(SIZES.fish*1.25*z,11,44)*scale;
+    const w=Math.min(76*scale,h*img.naturalWidth/img.naturalHeight);
+    const star=fishStar(fg), sr=clamp(h*.135,5.4,7.8);
+    const starWidth=star>1 ? sr+Math.sin((star-1)*.27)*(h/2+sr*1.35) : sr;
+    Object.assign(it,{img,w,h,star,sr,half:Math.max(w/2,starWidth)+5,up:h/2+(star?sr*2.5:5),down:h/2+5});
+  }else{
+    const cls=it.fishClass, s=clamp(1.6*z,6,22)*scale*(cls==="big"?1.73:cls==="medium"?1.33:1);
+    const caption=fg.fish_config ? fishDisplayName(fg) : "鱼影 ?";
+    const labelWidth=Math.min(115,Array.from(caption).length*12+14);
+    const sy=s*(cls==="small"?1.15:.75);
+    Object.assign(it,{s,caption,labelWidth,half:Math.max(s*(cls==="small"?2.12:1.2),labelWidth/2)+3,up:sy+3,down:sy+22});
+  }
+}
+function layoutFish(markers){
+  const overlaps=(a,b,x=a.x,y=a.y)=>Math.abs(x-b.x)<a.half+b.half+3 &&
+    y-a.up<b.y+b.down+3 && y+a.down>b.y-b.up-3;
+  const fixed=[], moving=[];
+  for(const a of markers){
+    (markers.some(b=>a!==b && overlaps(a,b)) ? moving : fixed).push(a);
+  }
+  if(!moving.length) return;
+  moving.sort((a,b)=>a.x-b.x || a.y-b.y || String(a.e.guid).localeCompare(String(b.e.guid)));
+  const anchors=moving.map(m=>[m.x,m.y]);
+  const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  const g=entityCtx;
+  g.save();
+  for(const a of moving){
+    // Reserve isolated icons and true positions before placing a cluster.
+    const keepClear=mapArea && a.x<=mapArea.right && a.y>=mapArea.top && a.y<=mapArea.bottom;
+    search: for(let ring=0;ring<4;ring++) for(const [dx,dy] of directions){
+      const x=a.x+dx*(a.half+10+ring*(2*a.half+5));
+      const y=a.y+dy*((dy>0?a.up:a.down)+10+ring*(a.up+a.down+5));
+      if(x-a.half<0 || x+a.half>VW || y-a.up<0 || y+a.down>VH) continue;
+      if(keepClear && (x+a.half>mapArea.right-3 || y-a.up<mapArea.top+3 || y+a.down>mapArea.bottom-3)) continue;
+      if(fixed.some(b=>overlaps(a,b,x,y))) continue;
+      if(anchors.some(([ax,ay])=>Math.abs(ax-x)<a.half+3 && ay>y-a.up-3 && ay<y+a.down+3)) continue;
+      g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(x,y);
+      g.strokeStyle="#fff8e7"; g.lineWidth=3; g.stroke();
+      g.strokeStyle="#245e70"; g.lineWidth=1.3; g.stroke();
+      g.beginPath(); g.arc(a.x,a.y,2.7,0,Math.PI*2);
+      g.fillStyle="#245e70"; g.fill(); g.strokeStyle="#fff8e7"; g.stroke();
+      a.x=x; a.y=y;
+      break search;
+    }
+    fixed.push(a);
+  }
+  g.restore();
 }
 function drawFishGroup(it,order){
-  const finfo=it.fishInfo;
-  if(finfo && finfo.fish_config){
-    const fe={config_id:finfo.fish_config, asset_path:""};
-    const img=iconImageFor(fe);
-    if(img){
-      // Preserve the native fish icon aspect ratio (64x34 etc.) and make the
-      // marker large enough to read on the isometric map.
-      const fishScale=fishIconScaleValue();
-      // Fish icons scale with the camera like the other creature markers. The
-      // 1.25 factor keeps the old default-size look while removing the fixed
-      // 26+zoom screen-size anchor that made fish look frozen while zooming.
-      const h=clamp(SIZES.fish*1.25*cam.zoom*0.85*(it.persp||1),11,44)*fishScale;
-      const ar=(img.naturalWidth||1)/(img.naturalHeight||1);
-      const w=Math.min(76*fishScale, h*ar);
-      const q=fishIsRainbow(finfo) ? "rainbow" : fishQuality(finfo);
-      const unc=bioUncollected(it.e);
-      ectx.beginPath(); ectx.ellipse(it.x,it.y+h*.36,w*.42,h*.13,0,0,Math.PI*2);
-      ectx.fillStyle="rgba(6,28,40,.20)"; ectx.fill();
-      // Fish-silhouette quality outline (not a rectangular box).
-      const qc=bioGlowColor(q);
-      const d=Math.max(2.0,h*(q==="white"?0.035:0.065));
-      const offs=[[-d,0],[d,0],[0,-d],[0,d],[-d,-d],[d,-d],[-d,d],[d,d]];
-      if(q==="rainbow"){
-        const cols=["#ff3d8d","#ff9a3d","#ffe45c","#4fe3ff","#7f63ff","#55f29b"];
-        [1.0,1.9].forEach((mul,ring)=>{
-          offs.forEach(([ox,oy],i)=>{
-            const sil=fishOutlineFor(img,cols[(i+ring*2)%cols.length]);
-            ectx.drawImage(sil,it.x-w/2+ox*mul,it.y-h/2+oy*mul,w,h);
-          });
+  const {fishInfo:finfo,img,w,h,star,sr,s,x,y}=it;
+  addHit(it.e.guid,x-it.half,y-it.up,x+it.half,y+it.down,order,null);
+  if(img){
+    const q=fishIsRainbow(finfo) ? "rainbow" : fishQuality(finfo);
+    const unc=bioUncollected(it.e);
+    ectx.beginPath(); ectx.ellipse(x,y+h*.36,w*.42,h*.13,0,0,Math.PI*2);
+    ectx.fillStyle="rgba(6,28,40,.20)"; ectx.fill();
+    // Fish-silhouette quality outline (not a rectangular box).
+    const qc=bioGlowColor(q);
+    const d=Math.max(2.0,h*(q==="white"?0.035:0.065));
+    const offs=[[-d,0],[d,0],[0,-d],[0,d],[-d,-d],[d,-d],[-d,d],[d,d]];
+    if(q==="rainbow"){
+      const cols=["#ff3d8d","#ff9a3d","#ffe45c","#4fe3ff","#7f63ff","#55f29b"];
+      [1.0,1.9].forEach((mul,ring)=>{
+        offs.forEach(([ox,oy],i)=>{
+          const sil=fishOutlineFor(img,cols[(i+ring*2)%cols.length]);
+          ectx.drawImage(sil,x-w/2+ox*mul,y-h/2+oy*mul,w,h);
         });
-      } else if(unc){
-        // Uncollected warning overrides quality, but not rainbow.
-        const sil=fishOutlineFor(img,"#ff4a2c");
-        for(const [ox,oy] of offs) ectx.drawImage(sil,it.x-w/2+ox,it.y-h/2+oy,w,h);
-        for(const [ox,oy] of offs) ectx.drawImage(sil,it.x-w/2+ox*1.85,it.y-h/2+oy*1.85,w,h);
-      } else {
-        const sil=fishOutlineFor(img,qc);
-        for(const [ox,oy] of offs) ectx.drawImage(sil,it.x-w/2+ox,it.y-h/2+oy,w,h);
-      }
-      ectx.drawImage(img,it.x-w/2,it.y-h/2,w,h);
-      const star=Number(finfo.star)||0;
-      if(star>0){
-        const sr=clamp(h*0.135,5.4,7.8);
-        drawStarArc(ectx,it.x,it.y,sr,star,h/2+sr*1.35);
-      }
-      addHit(it.e.guid,it.x-w/2-2,it.y-h/2-2,it.x+w/2+2,it.y+h/2+2,order,null);
-      it.top=[it.x,it.y,it.d,it.persp]; it.size=Math.max(w,h);
-      return;
+      });
+    } else if(unc){
+      // Uncollected warning overrides quality, but not rainbow.
+      const sil=fishOutlineFor(img,"#ff4a2c");
+      for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox,y-h/2+oy,w,h);
+      for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox*1.85,y-h/2+oy*1.85,w,h);
+    } else {
+      const sil=fishOutlineFor(img,qc);
+      for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox,y-h/2+oy,w,h);
     }
+    ectx.drawImage(img,x-w/2,y-h/2,w,h);
+    if(star) drawStarArc(ectx,x,y,sr,star,h/2+sr*1.35);
+    return;
   }
-  const cls=it.fishClass||"medium";
-  // Normal fish shadows stay untouched. A virtual test fish can explicitly
-  // carry quality:"gold" to preview the gold glow without changing shadows.
-  const quality=it.e.quality || "";
-  // Fish were too small to read (especially the school); keep them clearly
-  // visible at every zoom, while medium/large still step by 1/3 each.
-  const base=clamp(1.6*cam.zoom*0.85*(it.persp||1),6.0,22.0);
-  // Large is still visibly bigger than medium, but no longer dominates the
-  // map; keep the school readable rather than cartoonishly large.
-  const s=(cls==="big"?base*1.33*1.30:(cls==="medium"?base*1.33:base))*fishIconScaleValue();
+  const cls=it.fishClass, quality=it.e.quality||"";
   const bulk=cls==="big"?1.15:(cls==="small"?0.94:1.0);
-  let x0,x1,y0,y1;
   if(cls==="small"){
     const n=Math.max(5,Math.min(6,it.fishCount||5));
     const spots5=[[-1.18,-.22],[-.30,-.54],[.62,-.28],[-.56,.42],[.42,.48]];
@@ -3704,15 +3920,20 @@ function drawFishGroup(it,order){
       const dx=spots[i][0], dy=spots[i][1];
       drawFishShape(it.x+dx*s,it.y+dy*s,s*.88,rots[i],bulk,quality);
     }
-    x0=it.x-1.85*s; x1=it.x+1.85*s; y0=it.y-1.15*s; y1=it.y+1.05*s;
   } else {
     ectx.beginPath(); ectx.ellipse(it.x,it.y+.34*s,1.15*s,.28*s,0,0,Math.PI*2);
     ectx.fillStyle="rgba(6,28,40,.16)"; ectx.fill();
     drawFishShape(it.x,it.y,s,0,bulk,quality);
-    x0=it.x-1.10*s; x1=it.x+1.18*s; y0=it.y-.72*s; y1=it.y+.62*s;
   }
-  addHit(it.e.guid,x0,y0,x1,y1,order,null);
-  it.top=[it.x,it.y,it.d,it.persp]; it.size=s;
+  const top=y+it.down-20, warn=bioUncollected(it.e);
+  ectx.save();
+  ectx.beginPath(); ectx.roundRect(x-it.labelWidth/2,top,it.labelWidth,18,9);
+  ectx.fillStyle="#fff9ed"; ectx.fill();
+  ectx.strokeStyle=warn?"#ef572f":"#306577"; ectx.lineWidth=1.4; ectx.stroke();
+  ectx.fillStyle=warn?"#af330e":"#204956"; ectx.font='bold 12px "Microsoft YaHei UI",sans-serif';
+  ectx.textAlign="center"; ectx.textBaseline="middle";
+  ectx.fillText(it.caption,x,top+9,it.labelWidth-10);
+  ectx.restore();
 }
 function drawSiteSpriteItem(it, order){
   const {e,x,y,baseH}=it;
@@ -3875,7 +4096,7 @@ function renderMap(){
 
   const items=[];
   const model3dInstances=[];
-  const fishGroups=new Map();
+  const fishMarkers=[];
   for(const e of (d.entities||[])){
     if(p.guid && e.guid===p.guid) continue;
     if(!e.grid_xy || e.grid_xy[0]==null) continue;
@@ -3883,7 +4104,8 @@ function renderMap(){
     const kind=kindOf(e);
     if(IGNORED_KINDS.has(kind)) continue;
     if(BIO_KINDS.has(kind)){
-      if(!bioPass(e)) continue;
+      if(kind==="fish" && !fishRepresentative(e)) continue;
+      if(!bioPass(e) && !(kind==="fish" && e.guid===state.noticeFish && e.guid===state.selected)) continue;
     }
     if(kind==="reef") continue;                 // one rock model per group
     if(kind==="reefhole") continue;              // represented on the reef rock
@@ -3909,27 +4131,14 @@ function renderMap(){
     if(!["building","player","otherplayer","fish","insect","beach","creature"].includes(kind) &&
        gx>=360 && gx<=379 && gy>=132 && gy<=152) baseH+=0.10;
     if(kind==="fish"){
-      const a=(e.asset_path||"").toLowerCase();
-      const cls=(a.includes("bigshadow")||a.includes("_big"))?"big":(a.includes("mediumshadow")?"medium":(a.includes("smallshadow")?"small":"medium"));
-      // Small schools are represented by 5-6 fish entities at the same grid;
-      // merge them into one marker so we draw one clean school, not five
-      // stacked identical icons. Keep different fish groups at the same grid
-      // separate: two species can share a cell, and matching by class/grid
-      // alone made the map use the other species' icon (e.g. 巨骨舌鱼 -> 草鱼).
-      const fi=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-      // A direct fish entity (with its own config id) is not part of the
-      // shadow group map. Never merge it with a shadow school at the same
-      // cell, otherwise the marker may use the other species' icon.
-      const directInfo=!fi && e.config_id ? {
-        fish_config:e.config_id, star:starCount(e), rainbow:bioIsRainbow(e),
-        color_id:e.color_id, is_fish_king:e.is_fish_king, virtual:e.virtual
-      } : null;
-      const fid=fi ? (String(fi.fish_config||"")+"|"+String((fi.shadow_guids||[])[0]||""))
-        : (directInfo ? "direct|"+String(e.guid) : "");
-      const key=cls+"|"+gx.toFixed(2)+"|"+gy.toFixed(2)+"|"+fid;
-      let fg=fishGroups.get(key);
-      if(!fg){ fg={e,gx,gy,baseH,cls,count:0,info:fi||directInfo||fishGroupInfoFor(cls,gx,gy,e.guid)}; fishGroups.set(key,fg); }
-      fg.count++;
+      const pr=projXZ(gx,gy,baseH+.20);
+      if(pr[0]<-80 || pr[0]>VW+80 || pr[1]<-80 || pr[1]>VH+80) continue;
+      const fishInfo=state.fishInfoByGuid.get(e.guid);
+      const marker={e,kind,x:pr[0],y:pr[1],d:pr[2],persp:pr[3],fishInfo,
+        fishClass:fishShadowClassOf(e),fishCount:fishInfo.shadow_guids.length};
+      measureFish(marker);
+      fishMarkers.push(marker);
+      items.push(marker);
       continue;
     }
     const snowman=isSnowmanEntity(e);
@@ -3950,12 +4159,7 @@ function renderMap(){
     items.push({e,kind,gx,gy,x:pr[0],y:pr[1],d:pr[2],persp:pr[3],baseH,isModel,sprite,is3d,modelKey,modelHeight});
     if(is3d) model3dInstances.push({key:modelKey,gx,gy,baseH,yaw:modelYaw(e),tint:modelTint(e)});
   }
-  for(const fg of fishGroups.values()){
-    const pr=projXZ(fg.gx,fg.gy,fg.baseH+0.20);
-    if(pr[0]<-80||pr[0]>VW+80||pr[1]<-80||pr[1]>VH+80) continue;
-    // Fish markers stay visible at every camera pitch/yaw, like other bio icons.
-    items.push({e:fg.e,kind:"fish",x:pr[0],y:pr[1],d:pr[2],persp:pr[3],baseH:fg.baseH,isModel:false,sprite:null,is3d:false,modelKey:null,modelHeight:1,fishGroup:true,fishClass:fg.cls,fishCount:fg.count,fishInfo:fg.info});
-  }
+  layoutFish(fishMarkers);
   // Draw all 2D models (trees, flowers, buildings, furniture) first, then
   // creature bubbles/icons, so plant/object models can never cover them.
   items.sort((a,b)=>{
@@ -3964,7 +4168,7 @@ function renderMap(){
   });
   for(const it of items){
     const {e,kind,x,y}=it;
-    if(it.fishGroup){
+    if(it.fishInfo){
       ectx=entityCtx;
       drawFishGroup(it,order++);
       continue;
@@ -4138,25 +4342,12 @@ const BIO_STAR_DEFS=[["1","1星"],["2","2星"],["3","3星"],["rainbow","炫彩"]
 const BIO_QUALITY_DEFS=[["white","白"],["purple","紫"],["gold","金"]];
 function bioItemsForCount(){
   // One logical fish group (including a 5-entity small school) counts once.
-  const out=[]; const firstGuid=new Set(); const fishSeen=new Set();
-  for(const fg of (state.fishGroups||[])){
-    const g=(fg.shadow_guids||[])[0];
-    if(g) firstGuid.add(String(g));
-  }
+  const out=[];
   for(const e of (state.data&&state.data.entities)||[]){
     if(isHiddenEntity(e)) continue;
     if(state.contained && state.contained.has(e.guid)) continue;
     const k=kindOf(e); if(!BIO_KINDS.has(k)) continue;
-    if(k==="fish"){
-      const fi=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-      const first=fi && fi.shadow_guids && fi.shadow_guids[0];
-      if(first && String(first)!==String(e.guid)) continue;
-      if(!first){
-        const fk=fishShadowGroupKey(e);
-        if(fk && fishSeen.has(fk)) continue;
-        if(fk) fishSeen.add(fk);
-      }
-    }
+    if(k==="fish" && !fishRepresentative(e)) continue;
     out.push(e);
   }
   return out;
@@ -4187,7 +4378,7 @@ function renderBioControls(){
     const b=document.createElement("button"); b.type="button"; b.className="bio-chip "+(active?"active":"off");
     b.disabled=!!disabled; b.textContent=label;
     if(count!=null){ const n=document.createElement("span"); n.className="bio-n"; n.textContent=String(count); b.append(n); }
-    b.addEventListener("click",onclick);
+    b.addEventListener("click",()=>{ state.noticeFish=null; onclick(); renderNotices(); });
     host.append(b);
   };
   typeHost.replaceChildren();
@@ -4238,9 +4429,10 @@ function renderBioControls(){
   if(hintEl) hintEl.textContent=hint;
 }
 function resetBioFilters(){
+  state.noticeFish=null;
   state.bioTypes=new Set(["insect","fish","coast"]);
   state.bioStars=new Set(["1","2","3","rainbow"]); state.bioQualities=new Set(["white","purple","gold"]); state.bioUncollectedOnly=false; state.bioStarUncollectedOnly=false;
-  renderBioControls(); if(state.data) renderMap();
+  renderBioControls(); if(state.data){ renderMap(); renderNotices(); }
 }
 $("bioReset").addEventListener("click", resetBioFilters);
 (function initPlayerPrivacy(){
@@ -4407,7 +4599,7 @@ function renderDetail(){
 }
 const HARVEST_KINDS=new Set(["tree","mineral","crop","flower","mushroom","grass","bush"]);
 const NO_DETAIL_KINDS=new Set(["fish","reef","reefhole","flower","grass","bush","furniture","gameplay","building"]);
-function qualityLabel(q){ return q==="gold"?"金色品质":q==="purple"?"紫色品质":"白色品质"; }
+function qualityLabel(q){ return q==="gold"?"金色品质":q==="purple"?"紫色品质":q==="white"?"白色品质":"品质未知"; }
 function starText(n){ const k=Number(n)||0; if(k<=0) return "未知"; return "★".repeat(Math.max(1,Math.min(4,Math.round(k)))); }
 function showTip(guid, x, y, el){
   const tip=el||$("tip"), d=state.data||{}, p=d.player||{};
@@ -4498,6 +4690,10 @@ function showTip(guid, x, y, el){
   let left=x+16, top=y+16;
   if(left+w>window.innerWidth-8) left=x-w-16;
   if(top+h>window.innerHeight-8) top=y-h-16;
+  if(fishInfo && el){
+    left=x-w/2;
+    top=y-h>=68 ? y-h : (state.hits.find(hit=>hit.guid===guid)?.y1??y)+8;
+  }
   tip.style.left=Math.max(8, Math.min(window.innerWidth-w-8, left))+"px";
   tip.style.top=Math.max(8, Math.min(window.innerHeight-h-8, top))+"px";
 }
@@ -4543,28 +4739,29 @@ function currentMapKey(d){
   return k;
 }
 function noticeEntries(d){
-  const out=[], seen=new Set();
+  const seen=new Map();
   for(const e of (d&&d.entities)||[]){
     if(!e || !e.grid_xy) continue;
     if(state.contained && state.contained.has(e.guid)) continue;
     const k=kindOf(e);
     if(k!=="insect" && k!=="beach" && k!=="fish") continue;
     const fi=k==="fish" ? (state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid)) : null;
-    if(k==="fish" && !fi) continue;
+    if(k==="fish" && (!fi?.fish_config || !fishRepresentative(e))) continue;
     const unc=bioUncollected(e), rb=bioIsRainbow(e), star=bioStarUncollected(e);
     if(!unc && !rb && !star) continue;
     const cfg=String(k==="fish" ? fi.fish_config : (e.config_id??""));
     const key=cfg+"|"+(k==="fish" ? (rb?"rainbow":"normal") : "land");
-    if(seen.has(key)) continue;
-    seen.add(key);
-    out.push({e,unc,rb,star,fi});
+    const prior=seen.get(key);
+    if(!prior || (fi && !bioPass(prior.e) && bioPass(e))) seen.set(key,{e,unc,rb,star,fi});
   }
-  return out;
+  return [...seen.values()];
 }
 function focusNoticeEntity(guid){
   const e=state.byGuid && state.byGuid.get(guid);
   if(!e || !e.grid_xy) return;
   state.selected=guid;
+  // Reveal only this target until deselection or the next filter change.
+  state.noticeFish=kindOf(e)==="fish" ? guid : null;
   state.extent="main";
   const sel=$("extentSelect"); if(sel) sel.value="main";
   const ot=$("orthoToggle"); if(ot){ ot.disabled=false; ot.checked=false; }
@@ -4586,14 +4783,16 @@ function renderNotices(){
   if(!d){ panel.hidden=true; return; }
   const entries=noticeEntries(d);
   panel.hidden=entries.length===0;
+  list.replaceChildren();
   if(!entries.length) return;
   list.hidden=state.noticesCollapsed;
   toggle.textContent=state.noticesCollapsed ? `展开全部 (${entries.length})` : "全部折叠";
-  list.replaceChildren();
   for(const {e,unc,rb,star,fi} of entries){
     const card=document.createElement("div"); card.className="notice";
     card.tabIndex=0; card.setAttribute("role","button"); card.title="点击聚焦该生物";
-    card.addEventListener("click", ()=>focusNoticeEntity(e.guid));
+    // Re-rendering removes the clicked node before the document handler
+    // checks closest("#noticePanel"), which would immediately unpin it.
+    card.addEventListener("click", ev=>{ ev.stopPropagation(); focusNoticeEntity(e.guid); });
     card.addEventListener("keydown", ev=>{ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); focusNoticeEntity(e.guid); } });
     const art=document.createElement("div"); art.className="notice-art";
     const k=kindOf(e);
@@ -4635,35 +4834,38 @@ function renderRainbowBanner(){
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
   }
 }
+// Capture and terrain responses can arrive in either order. Always filter
+// from the full current frame so a stale boundary cannot remove new arrivals
+// for good. The weak key lets the frame go as soon as it is replaced.
+const frameEntities=new WeakMap();
+function insideIslandMargin(e,b){
+  const g=e && e.grid_xy;
+  if(!g || g[0]==null || g[1]==null) return true;
+  return g[0]>=b[0]-20 && g[0]<=b[2]+20 && g[1]>=b[1]-20 && g[1]<=b[3]+20;
+}
 function filterOutOfIslandEntities(d){
   // The live table can contain event staging entities far outside the current
   // island (Star Friend / Star Santa). They are not part of the map, and
   // should not appear as stray "玩法设施" markers in empty ocean.
   const b=state.meta && state.meta.island_bounds;
-  if(!Array.isArray(b) || b.length<4) return 0;
-  const margin=20;
-  const before=d.entities ? d.entities.length : 0;
-  d.entities=(d.entities||[]).filter(e=>{
-    const g=e && e.grid_xy;
-    if(!g || g[0]==null || g[1]==null) return true;
-    return g[0]>=b[0]-margin && g[0]<=b[2]+margin && g[1]>=b[1]-margin && g[1]<=b[3]+margin;
-  });
-  return before-d.entities.length;
+  if(!frameEntities.has(d)) frameEntities.set(d,d.entities||[]);
+  const all=frameEntities.get(d);
+  d.entities=Array.isArray(b) && b.length>=4 ? all.filter(e=>insideIslandMargin(e,b)) : all;
+  return all.length-d.entities.length;
 }
-function render(){
+function render(newIsland=false){
   if(!state.data) return;
   const d=state.data, p=d.player||{}, s=d.summary||{}, t=d.timing||{};
   mergeSnowmanParts(d);
   const removedOutOfIsland=filterOutOfIslandEntities(d);
   state.byGuid=new Map((d.entities||[]).map(e=>[e.guid,e]));
-  state.fishGroups=d.fish_groups||[];
-  state.fishInfoByGuid=new Map();
-  for(const fg of state.fishGroups){
-    for(const g of (fg.shadow_guids||[])) if(!state.fishInfoByGuid.has(g)) state.fishInfoByGuid.set(g,fg);
-  }
   const containedInfo=computeContained(d.entities||[]);
   state.contained=containedInfo.set;
   state.containerContents=containedInfo.contents;
+  indexFish(d);
+  if(newIsland===true){
+    for(const k of Object.keys(kindCountsFrom(d))) if(!HIDDEN_BY_DEFAULT.has(k)) state.enabled.add(k);
+  }
   state.playerDirectory=d.players||{};
   const when=d.captured_at ? new Date(d.captured_at) : null;
   const time=when ? when.toLocaleString("zh-CN",{hour12:false}) : "—";
@@ -4915,6 +5117,7 @@ $("resetView").addEventListener("click", resetView);
     style.setProperty("--head-height",head.offsetHeight+"px");
     style.setProperty("--bar-height",bar.offsetHeight+"px");
     style.setProperty("--feedback-space",(feedback.hidden ? 0 : feedback.offsetHeight+10)+"px");
+    measureMapArea();
   });
   for(const element of [head,bar,feedback]) observer.observe(element);
 })();
@@ -5058,24 +5261,25 @@ function applyTerrainMeta(meta){
   const mapId=String(meta.map_id || ((meta.grid_region||[]).join(",")+"|"+(meta.island_bounds||[]).join(",")));
   const firstMap=state.mapId==null;
   const mapChanged=!firstMap && state.mapId!==mapId;
+  const boundsChanged=String(state.meta?.island_bounds)!==String(meta.island_bounds);
+  const previousNames=state.terrainId===id && !mapChanged && !boundsChanged ? state.fishGroups.map(fishDisplayName) : null;
   state.mapId=mapId;
   state.meta=meta; state.names=meta.names||{}; state.namesByConfig=meta.names_by_config||{};
   state.officialNamesByConfig=meta.official_names_by_config||{}; state.officialNamesByStem=meta.official_names_by_stem||{};
-  if(state.terrainId === id && !mapChanged){ return; }
+  if(previousNames){
+    if(previousNames.some((name,i)=>name!==fishDisplayName(state.fishGroups[i]))){
+      renderBioControls(); renderMap(); renderNotices(); renderRainbowBanner(); renderDetail();
+    }
+    return;
+  }
   state.terrainId=id;
   state.mapKey=null;
   decodeTerrain(meta);
-  if(mapChanged || firstMap){
-    state.selected=null;
-    if(state.data){
-      const counts=kindCountsFrom(state.data);
-      Object.keys(counts).forEach(k=>{ if(!HIDDEN_BY_DEFAULT.has(k)) state.enabled.add(k); });
-    }
-  }
+  if(mapChanged || firstMap) state.selected=null;
   if(VW){
     if(mapChanged || firstMap) fitForExtent();
     terrainKey=""; drawTerrain(true);
-    if(state.data) render();
+    if(state.data) render(mapChanged || firstMap);
   }
 }
 function initIcons(){
@@ -5106,11 +5310,11 @@ function initStars(){
 function initQuality(){
   fetch("/api/quality?ts="+Date.now(), {cache:"no-store"})
     .then(r=>r.ok?r.json():null)
-    .then(m=>{ if(m){ state.qualityByName=m; if(state.data){ renderMap(); renderNotices(); } } })
+    .then(m=>{ if(m){ state.qualityByName=m; if(state.data){ renderBioControls(); renderMap(); renderNotices(); renderDetail(); } } })
     .catch(()=>{});
   fetch("/api/quality-config?ts="+Date.now(), {cache:"no-store"})
     .then(r=>r.ok?r.json():null)
-    .then(m=>{ if(m){ state.qualityByConfig=m; if(state.data){ renderMap(); renderNotices(); } } })
+    .then(m=>{ if(m){ state.qualityByConfig=m; if(state.data){ renderBioControls(); renderMap(); renderNotices(); renderDetail(); } } })
     .catch(()=>{});
 }
 function updateMonitorUI(){
@@ -5173,6 +5377,7 @@ function applySnapshot(data, refit=false){
     drawTerrain(true);
   }
   render();
+  state.reloadWildlife?.();
   return true;
 }
 async function loadLatest(refit=false){
@@ -5298,6 +5503,7 @@ setInterval(()=>{
   function endSession(changed){
     if(state.sessionEnded) return;
     state.sessionEnded=true;
+    $("wildDialog")?.close();
     ++statusRevision; ++liveRequestSeq; ++terrainRequestSeq; ++starsRequestSeq;
     for(const timer of [themeTimer,starsTimer,statusTimer,paintTimer]) clearInterval(timer);
     navHeld.clear();
@@ -5328,6 +5534,188 @@ setInterval(()=>{
     }
     return true;
   }
+  // The service is the sole writer. Reopening the page or a second tab
+  // only reads an aggregate for one island; neither creates observations.
+  function openWildlife(){
+    if(state.sessionEnded || $("wildDialog")) return;
+    const box=$("wildTemplate").content.firstElementChild.cloneNode(true);
+    document.body.append(box);
+    const main=box.querySelector(".wild-main"), note=$("wildNotice");
+    const place=$("wildIsland"), visit=$("wildVisit"), span=$("wildSpan");
+    const edit=$("wildEditor"), to=$("wildTransfer"), name=$("wildName");
+    const search=$("wildSearch"), table=$("wildRows");
+    let island=0, segment=0, mode="all", kind="all", data=null, seq=0, saving=false;
+    const timeFormat=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    const when=ts=>timeFormat.format(ts*1000);
+    const label=i=>(i.name || (i.strong?"岛屿":"独立记录"))+" #"+i.id;
+    const starDefs=[["1","1 星","#7db29e"],["2","2 星","#5489b7"],["3","3 星","#e2a444"],["rainbow","炫彩","linear-gradient(100deg,#e87683,#b589ed,#5bbfc7)"],["unknown","未知","#a4a39e"]];
+    const colors=[["white","白色","#b7b6af"],["purple","紫色","#a376cf"],["gold","金色","#d99a2c"],["unknown","未知","#85929b"]];
+    const typeNames={fish:"鱼类",insect:"昆虫",coast:"海滩生物"};
+    const sum=list=>list.reduce((total,it)=>total+it.n,0);
+    function message(text,hide=true){
+      note.hidden=!text; note.textContent=text;
+      main.hidden=hide;
+      if(hide){ data=null; $("wildState").textContent=""; manage(false); }
+    }
+    function manage(show){
+      edit.hidden=!show;
+      $("wildManage").setAttribute("aria-expanded",String(show));
+      if(!show || !data) return;
+      name.value=data.islands.find(i=>i.id===data.island).name;
+      const selected=data.visit || (data.visits.length===1 ? data.visits[0].id : 0);
+      const others=data.islands.filter(i=>i.id!==data.island);
+      to.replaceChildren(new Option("选择目标岛屿",""), ...others.map(i=>new Option(label(i),i.id)));
+      if(data.visits.length>1) to.add(new Option("单独存为新岛屿","0"));
+      $("wildMove").hidden=!selected || to.options.length<2;
+      $("wildHelp").textContent=!selected ? "需要调整归属时，先从上方选择某一段到访记录。" :
+        "名称只用作标签。移动前请核对岛屿，移动后仍可把这段单独移出。";
+    }
+    function breakdown(host,title,defs,rows,field,total){
+      const dist=defs.map(([id,text,tone])=>({text,tone,n:sum(rows.filter(r=>r[field]===id)),id}))
+        .filter(d=>d.id!=="unknown" || d.n);
+      const largest=dist.reduce((a,b)=>a.n>=b.n?a:b);
+      const hint=total?largest.text+"占 "+Math.round(largest.n/total*100)+"%":"暂无记录";
+      host.innerHTML="<h3>"+title+"<small>"+hint+"</small></h3><div class='wild-bar' aria-hidden='true'>"+
+        dist.filter(d=>d.n).map(d=>"<i style='flex:"+d.n+";background:"+d.tone+"'></i>").join("")+
+        "</div><div class='wild-key'>"+dist.map(d=>"<span><i style='background:"+d.tone+"'></i>"+d.text+" <b>"+d.n+"</b></span>").join("")+"</div>";
+    }
+    function renderStats(){
+      if(!data) return;
+      const query=search.value.trim().toLowerCase();
+      const speciesName=r=>NAME_OVERRIDES[r.config] || state.officialNamesByConfig[r.config] ||
+        state.namesByConfig[r.config] || (typeNames[r.kind]+" "+r.config);
+      const rows=data.counts.filter(r=>(kind==="all" || kind===r.kind) &&
+        (!query || (speciesName(r)+" "+r.config).toLowerCase().includes(query)));
+      const total=sum(rows), fresh=sum(rows.filter(r=>r.fresh));
+      const amounts={all:total,base:total-fresh,fresh};
+      for(const el of box.querySelectorAll("[data-scope]")){
+        const k=el.dataset.scope;
+        el.setAttribute("aria-pressed",String(mode===k));
+        el.querySelector("strong").textContent=amounts[k];
+        if(k==="all") el.querySelector("small").textContent=new Set(rows.map(r=>r.config)).size+" 个物种";
+      }
+      for(const el of box.querySelectorAll("[data-type]")) el.setAttribute("aria-pressed",String(kind===el.dataset.type));
+      const subset=rows.filter(r=>mode==="all" || (mode==="fresh")===!!r.fresh);
+      breakdown($("wildStars"),"星级分布",starDefs,subset,"star",amounts[mode]);
+      breakdown($("wildColors"),"基础品质",colors,subset,"quality",amounts[mode]);
+      const groups=new Map();
+      for(const row of subset){
+        const key=row.kind+"|"+row.config+"|"+row.quality;
+        if(!groups.has(key)) groups.set(key,{name:speciesName(row),kind:row.kind,config:row.config,quality:row.quality,total:0,fresh:0,stars:{}});
+        const g=groups.get(key);
+        g.total+=row.n;
+        if(row.fresh) g.fresh+=row.n;
+        g.stars[row.star]=(g.stars[row.star]||0)+row.n;
+      }
+      const sorted=[...groups.values()].sort((a,b)=>b.total-a.total || b.fresh-a.fresh || a.config-b.config);
+      table.innerHTML=sorted.map(g=>{
+        const icon=iconHrefFor({config_id:g.config,asset_path:""});
+        const img=icon?"<img loading='lazy' alt='' src='"+esc(icon)+"'>":"";
+        const [q,title,tone]=colors.find(c=>c[0]===g.quality)||colors[3];
+        const starCells=starDefs.map(([key])=>g.stars[key]?"<td>"+g.stars[key]+"</td>":"<td class='dim'>–</td>").join("");
+        return "<tr><td><span class='wild-name' title='"+esc(typeNames[g.kind])+" · "+g.config+"'>"+img+esc(g.name)+
+          "</span></td><td><span class='wild-color "+q+"' style='--tone:"+tone+"'>"+title+"</span></td><td><b>"+g.total+
+          "</b></td><td>"+g.fresh+"</td>"+starCells+"</tr>";
+      }).join("") || "<tr><td colspan='9'>当前范围内没有符合条件的生物。</td></tr>";
+    }
+    function show(data,keepEditor){
+      message("",false);
+      const active=data.active_island===data.island;
+      const selected=data.visits.find(v=>v.id===data.visit) || data.visits[0];
+      const here=active && (!data.visit || data.visit===data.current);
+      const why={new:"首次记录",match:"自动匹配",manual:"手动归档",separate:"特征不足，单独记录"};
+      $("wildState").textContent=(here?"当前岛屿":"历史记录")+" · "+why[selected.source];
+      place.replaceChildren(...data.islands.map(i=>new Option(label(i)+(i.id===data.active_island?" · 当前":""),i.id)));
+      place.value=String(data.island);
+      visit.replaceChildren(new Option("整座岛 · "+data.visits.length+" 段","0"),
+        ...data.visits.map(v=>new Option(when(v.first_at)+" 起"+(v.id===data.current?" · 本段":""),v.id)));
+      visit.value=String(data.visit);
+      const details=when(selected.last_at)+" 抓取，识别 "+selected.visible+" 个野生生物"+
+        (selected.skipped?"，另有 "+selected.skipped+" 个未能确认，已跳过":"");
+      $("wildSource").textContent=(data.visit?"这段":"本岛最近")+" · "+details+"。按地形和固定物件比对，可在管理记录中更正。";
+      if(!keepEditor) manage(false);
+      renderStats();
+    }
+    async function load(background=false, retry=true){
+      if(!box.open || state.sessionEnded || saving) return;
+      const id=++seq;
+      const params=new URLSearchParams({island,visit:segment,span:span.value});
+      if(!background) message("正在读取本地记录…");
+      try{
+        const res=await fetch("/api/wildlife?"+params,{cache:"no-store"});
+        const row=await res.json();
+        if(id!==seq || !box.open || !sameServer(row)) return;
+        if(res.status===409 && retry){
+          island=segment=0;
+          return load(false,false);
+        }
+        if(!res.ok || !row.ok) throw Error();
+        if(row.status!=="ready"){
+          const messages={empty:"完成一次地图抓取后，这里会显示该账号的岛屿记录。",
+            uncertain:"本次没能确认世界，已跳过记录。请等岛屿加载完成后再抓取。",
+            unavailable:"地图仍可使用。本次记录未能保存，请检查程序文件夹和磁盘空间。"};
+          message(messages[row.status] || "本次没有可用的统计。");
+          return;
+        }
+        const keep=background && data && data.revision===row.revision;
+        if(!keep && background && !edit.hidden) manage(false);
+        data=row;
+        show(data,keep);
+      }catch(_){
+        if(id===seq && box.open) message("暂时无法读取统计。请核对本地服务与记录文件，再重新打开。");
+      }
+    }
+    async function change(body){
+      if(!data || saving || !canWrite()) return;
+      const request={...body,island:data.island,revision:data.revision};
+      ++seq;
+      saving=true;
+      for(const el of main.querySelectorAll("button,select,input")) el.disabled=true;
+      try{
+        const res=await fetch("/api/wildlife",{method:"POST",headers:actionHeaders({"Content-Type":"application/json"}),
+          body:JSON.stringify(request)});
+        const result=await res.json();
+        if(!box.open || !sameServer(result)) return;
+        if(res.status===409){
+          message("当前岛屿或记录已变更，本次修改未保存。请重新打开统计。");
+          return;
+        }
+        if(!res.ok || !result.ok) throw Error();
+        island=result.island;
+        if(body.action==="move") segment=0;
+        saving=false;
+        await load();
+      }catch(_){
+        if(box.open) message("没能确认修改结果，请重新打开统计核对。",false);
+      }finally{
+        saving=false;
+        for(const el of main.querySelectorAll("button,select,input")) el.disabled=false;
+      }
+    }
+    place.onchange=()=>{ island=Number(place.value); segment=0; load(); };
+    visit.onchange=()=>{ island=data.island; segment=Number(visit.value); load(); };
+    span.onchange=()=>load();
+    $("wildManage").onclick=()=>manage(edit.hidden);
+    $("wildRename").onsubmit=ev=>{
+      ev.preventDefault();
+      if(name.value.trim()) change({action:"rename",name:name.value.trim()});
+    };
+    $("wildMove").onsubmit=ev=>{
+      ev.preventDefault();
+      if(data && to.value) change({action:"move",visit:data.visit||data.visits[0].id,target:Number(to.value)});
+    };
+    for(const el of box.querySelectorAll("[data-type]")) el.onclick=()=>{kind=el.dataset.type;renderStats();};
+    for(const el of box.querySelectorAll("[data-scope]")) el.onclick=()=>{mode=el.dataset.scope;renderStats();};
+    search.oninput=renderStats;
+    $("wildClose").onclick=()=>box.close();
+    box.addEventListener("keydown",ev=>ev.stopPropagation());
+    box.onclose=()=>{ ++seq; state.reloadWildlife=null; box.remove(); };
+    state.reloadWildlife=()=>load(true);
+    navHeld.clear();
+    box.showModal();
+    load();
+  }
+  document.querySelectorAll(".wild-open").forEach(button=>button.addEventListener("click",openWildlife));
   async function captureOnce(){
     if(window.__captureBusy || !canWrite()) return;
     window.__captureBusy=true;
