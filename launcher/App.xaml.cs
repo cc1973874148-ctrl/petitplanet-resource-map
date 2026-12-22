@@ -21,7 +21,7 @@ namespace ResourceMapLauncher
             DispatcherUnhandledException += (_, args) =>
             {
                 LogStartupError(args.Exception);
-                MessageBox.Show("启动器遇到错误，详细信息已写入 launcher_startup.log。", "资源地图", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("启动器遇到错误，请查看「程序文件」目录里的 launcher_startup.log。", "资源地图", MessageBoxButton.OK, MessageBoxImage.Error);
                 args.Handled = true;
                 Shutdown(1);
             };
@@ -43,12 +43,10 @@ namespace ResourceMapLauncher
                     return;
                 }
                 // Never inherit a different copy's PP_ROOT, theme or state.
-                var root = AppDomain.CurrentDomain.BaseDirectory;
-                if (File.Exists(Path.Combine(root, "snapshot_server.py")) &&
-                    !File.Exists(Path.Combine(root, "capture_feedback.py")))
+                if (!LauncherEdition.HasServiceFiles)
                 {
-                    MessageBox.Show("当前目录可能混有其他版本文件。请把 A770 维护版完整解压到新目录再启动，保留旧目录及其数据。",
-                        "请检查安装目录", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("缺少配套的「程序文件」或其中的服务文件。\n\n请先将整个 ZIP 解压到新文件夹，让「星布谷地资源地图.exe」和「程序文件」放在一起，再双击打开。",
+                        "请完整解压地图", MessageBoxButton.OK, MessageBoxImage.Warning);
                     Shutdown();
                     return;
                 }
@@ -74,7 +72,7 @@ namespace ResourceMapLauncher
             {
                 lock (StartupLogLock)
                 {
-                    var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launcher_startup.log");
+                    var path = Path.Combine(LauncherEdition.Files, "launcher_startup.log");
                     if (File.Exists(path) && new FileInfo(path).Length > 1_000_000)
                     {
                         var lines = File.ReadAllLines(path);

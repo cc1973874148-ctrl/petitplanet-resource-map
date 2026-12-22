@@ -67,7 +67,7 @@
           </Grid.ColumnDefinitions>
           <Image Source="pack://application:,,,/Assets/app_icon.png" Width="28" Height="28" Stretch="Uniform" VerticalAlignment="Center"/>
           <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="资源地图 · A770 维护版" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
+            <TextBlock Text="资源地图 · yueying维护版" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
             <TextBlock x:Name="StatusText" Text="服务运行中" FontSize="9.5" Foreground="{DynamicResource T_8B7454}" Margin="0,2,0,0"/>
           </StackPanel>
           <Border x:Name="StatusDot" Grid.Column="2" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource B_6F9550}" VerticalAlignment="Center"/>

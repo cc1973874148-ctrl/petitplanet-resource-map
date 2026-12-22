@@ -1,8 +1,8 @@
 """Small, local capture reports. Never echo an exception or a game identifier."""
 import math
 
-VERSION = "1.1.0.1"
-EDITION = "a770-" + VERSION
+VERSION = "1.1.0.2"
+EDITION = "yueying-" + VERSION
 
 # Only display text from this table and validated numbers. Diagnostic logs can
 # contain account IDs, full paths, stack traces and data from the game.
@@ -104,7 +104,7 @@ def describe(exc, info, *, stage, trigger, before=None, failure=None):
         stage = exc.phase
     phase = _PHASES.get(stage, "抓取")
     source = _TRIGGERS.get(trigger, "抓取")
-    details = f"A770 v{VERSION} · {source}\n{phase}"
+    details = f"yueying维护版 v{VERSION} · {source}\n{phase}"
     details += f" · 错误码 {code}" if code else " · 无系统错误码"
     facts = _memory_lines(before, "抓取前") or _memory_lines(failure, "失败时")
     summary = "\n".join([_REASONS[category], details, *facts])

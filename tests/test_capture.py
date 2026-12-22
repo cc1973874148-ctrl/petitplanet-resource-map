@@ -65,6 +65,26 @@ class FeedbackTest(unittest.TestCase):
                 self.assertEqual(env[key], "1")
             self.assertEqual(os.environ["OMP_NUM_THREADS"], "7")
 
+    def test_short_lived_workers_can_reuse_local_bytecode(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(svc, "STATE", folder), \
+                patch.object(svc, "_assign_capture_job", return_value=False), \
+                patch.object(svc, "_memory_context", return_value={}), \
+                patch.object(svc.subprocess, "Popen") as start:
+            def finish(timeout):
+                args = start.call_args.args[0]
+                Path(args[args.index("--output") + 1]).write_text('{"frame":1}')
+                return "", ""
+
+            proc = start.return_value
+            proc.communicate.side_effect = finish
+            proc.returncode = 0
+            self.assertEqual(svc._run_capture_worker("map"), {"frame": 1})
+            args = start.call_args.args[0]
+            self.assertNotIn("-B", args)
+            self.assertIn("-E", args)
+            self.assertIn("-s", args)
+            self.assertEqual(start.call_args.kwargs["env"]["OPENBLAS_NUM_THREADS"], "1")
+
     def test_terrain_errors_are_not_treated_as_missing_game_data(self):
         for exc in (OSError(28, "full"), OSError(1455, "commit"), RuntimeError("[WinError 1450]"),
                     PermissionError(), MemoryError()):

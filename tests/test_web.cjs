@@ -10,6 +10,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const view = process.env.SNAPSHOT_VIEW_PATH || path.resolve(__dirname, '../snapshot_view.html');
 const three = process.env.THREE_JS_PATH || path.join(path.dirname(view), 'map-assets/vendor/three.min.js');
 const html = fs.readFileSync(view);
+assert.doesNotMatch(html.toString('utf8'), /announce(?:ment|-)|检查更新|更新提醒|作者|赞助|推广|项目主页/i);
+// The SVG namespace is an identifier, not a navigation or resource URL.
+assert.doesNotMatch(html.toString('utf8'), /https?:\/\/(?!www\.w3\.org\/2000\/svg\b)|\b(?:href|src)\s*=\s*["']\/\//i);
 const threeScript = fs.readFileSync(three);
 const origin = 'http://localhost';
 const summary = '本次抓取失败\n测试模拟的本地服务提示\n请确认已进入岛屿世界。';
@@ -71,6 +74,7 @@ async function test(browser) {
       unexpected.push(url.origin);
       return route.abort();
     }
+    if (/update|upgrade|release/i.test(url.pathname)) unexpected.push(url.pathname);
     if (req.method() === 'POST') {
       if (req.headers()['x-petitplanet-action'] !== '1') unexpected.push('missing action header');
       const pid = req.headers()['x-petitplanet-server-pid'];
@@ -135,7 +139,7 @@ async function test(browser) {
   const btn = by('autoCaptureBtn'), sel = by('captureInterval'), toggle = by('mapBarToggle');
   const once = by('monitorBtn'), feedback = by('captureFeedback');
   const poll = () => page.evaluate(() => ticks.syncAutoStatus.fn());
-  const ready = (expected = '30') => page.waitForFunction(interval => state.data && state.starMap['100'] === 1 &&
+  const ready = (expected = '30') => page.waitForFunction(interval => typeof state !== 'undefined' && state.data && state.starMap['100'] === 1 &&
     document.getElementById('captureInterval').value === interval, expected);
   const settled = () => page.waitForFunction(() => !document.getElementById('captureInterval').disabled &&
     !document.getElementById('monitorBtn').disabled);
@@ -148,10 +152,16 @@ async function test(browser) {
 
   await page.goto(origin);
   await ready();
-  assert.match(await page.title(), /v1\.1\.0\.1.*A770 维护版/);
-  assert.match(await by('announcement').innerText(), /非官方个人维护/);
-  assert.match(await by('announcement').innerText(), /封号风险/);
-  await by('announceClose').click();
+  assert.match(await page.title(), /v1\.1\.0\.2.*yueying维护版/);
+  assert.equal(await by('appTitleVersion').innerText(), 'v1.1.0.2 · yueying维护版');
+  assert.equal(await page.locator('dialog,[role="dialog"],[aria-modal="true"],main[inert],a[href]').count(), 0);
+  assert(await by('map').isVisible());
+  assert(await page.evaluate(() => !!document.elementFromPoint(innerWidth/2, innerHeight/2)?.closest('#stage')));
+  assert(await feedback.isHidden() && await by('serviceNotice').isHidden());
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => viewLock?.dir), 'N');
+  await by('viewUnlock').click();
+  assert(await by('viewUnlock').isHidden());
   assert.deepEqual(posts, []);
   assert.equal(requests, 0);
   assert.equal(await sel.locator('option[selected]').getAttribute('value'), '10');
@@ -168,7 +178,6 @@ async function test(browser) {
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('#mapBarTools,#mapBarMouse')), false);
   await page.reload();
   await ready();
-  await by('announceClose').click();
   assert.equal(await by('mapBarTools').isVisible(), false);
   await toggle.click();
   assert.equal(await by('mouseModeToggle').getAttribute('aria-checked'), 'true');
@@ -179,7 +188,7 @@ async function test(browser) {
   assert.equal(await page.evaluate(() => state.bioStarUncollectedOnly), true);
   await by('bioReset').click();
   assert.equal(await page.evaluate(() => state.bioStarUncollectedOnly), false);
-  console.log('PASS announcement, no startup writes, folding, mouse mode, star filter');
+  console.log('PASS direct map access, keyboard, no startup writes or external links, folding, mouse mode, star filter');
 
   await page.evaluate(() => {
     if (ticks.syncAutoStatus.ms !== 1000 || ticks.initStars.ms !== 2000) throw Error('poll cadence changed');
@@ -284,7 +293,6 @@ async function test(browser) {
   assert(await feedback.isHidden());
   await page.reload();
   await ready('120');
-  await by('announceClose').click();
   assert(await feedback.isHidden(), 'dismissal persists on reload in the same service session');
   for (const [trigger, label] of [['auto', /持续抓取失败/], ['hotkey', /快捷键抓取失败/]]) {
     auto = { ...auto, last_error_id: auto.last_error_id + 1, last_error_trigger: trigger };
@@ -437,14 +445,14 @@ async function test(browser) {
     if (endpoint !== 'poll') assert.deepEqual(staleWrites.pop(), [endpoint, oldPid]);
     assert.deepEqual(staleWrites, []);
     assert.equal(shutdownCount, 0);
-    await page.reload();
+    assert.equal(await by('reloadMap').evaluate(el => getComputedStyle(el).cursor), 'pointer');
+    await Promise.all([page.waitForEvent('domcontentloaded'), by('reloadMap').click()]);
     await ready('120');
-    await by('announceClose').click();
+    assert(await by('map').isVisible() && await by('serviceNotice').isHidden());
   }
   identify = false;
   await page.reload();
   await ready('120');
-  await by('announceClose').click();
   await by('stopServerBtn').click();
   await once.click();
   await sel.selectOption('90');

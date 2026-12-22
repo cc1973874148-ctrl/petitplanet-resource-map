@@ -115,7 +115,7 @@ namespace ResourceMapLauncher
             void W(string line = "") => sb.AppendLine(line);
 
             W("============================================================");
-            W(" 星布谷地资源地图 · A770 维护版 · 本地运行日志");
+            W(" 星布谷地资源地图 · yueying维护版 · 本地运行日志");
             W(" PetitPlanet Resource Map - Diagnostic Report");
             W("============================================================");
             W($"生成时间: {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}");
@@ -302,9 +302,9 @@ namespace ResourceMapLauncher
             // protects Desktop/Documents. The caller opens this folder.
             string outDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PetitPlanetResourceMap", "A770", "logs");
+                "PetitPlanetResourceMap", "yueying", "logs");
             Directory.CreateDirectory(outDir);
-            string outPath = Path.Combine(outDir, $"PetitPlanet-A770-本地日志-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
+            string outPath = Path.Combine(outDir, $"PetitPlanet-yueying维护版-本地日志-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
             File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(true));
             return outPath;
         }

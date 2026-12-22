@@ -20,7 +20,7 @@ namespace ResourceMapLauncher
         public static bool IsDark { get; private set; }
         public static event Action? ThemeChanged;
 
-        public static string ThemeFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "state", "theme.json");
+        public static string ThemeFilePath => Path.Combine(LauncherEdition.Files, "state", "theme.json");
 
         public static void Initialize()
         {

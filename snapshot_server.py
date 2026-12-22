@@ -340,7 +340,9 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
     global _capture_proc
     fd, output = tempfile.mkstemp(prefix=f".capture-{mode}-", suffix=".json", dir=STATE)
     os.close(fd)
-    args = [sys.executable, "-E", "-s", "-B", "-X", "utf8", os.path.join(HERE, "capture_worker.py"),
+    # Let the bundled interpreter cache imported bytecode locally. Every
+    # capture starts a fresh process, so recompiling modules adds up quickly.
+    args = [sys.executable, "-E", "-s", "-X", "utf8", os.path.join(HERE, "capture_worker.py"),
             mode, "--output", output]
     if refresh_terrain:
         args.append("--refresh-terrain")

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>星布谷地 · 资源地图 v1.1.0.1 · A770 维护版</title>
+  <title>星布谷地 · 资源地图 v1.1.0.2 · yueying维护版</title>
   <style>
     :root { --bg:#f3ecd9; --panel:#fffaf0; --text:#4b3a28; --muted:#8b775c; --line:#e7d7b9; --soft:#f4ebd7; --red:#c13d2e; --green:#5f8f4e; --blue:#3d6f97; --gold:#d8a64c; --shadow:0 12px 32px rgba(96,72,38,.10); }
     * { box-sizing:border-box; }
@@ -29,38 +29,8 @@
     .pill.warn { color:#95651d; border-color:#ebd19a; background:#fff5dd; }
     .pill.stop { color:#9a3a2d; border-color:#e7b7a8; background:#fff0e8; cursor:pointer; }
     .pill.stop:hover { background:#ffe4d9; }
-    /* Startup announcement */
-    .announce-overlay { position:fixed; inset:0; z-index:100000; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(43,32,18,.42); backdrop-filter:blur(4px); }
-    .announce-overlay.hidden { display:none !important; }
-    body.announce-open { overflow:hidden; }
-    .announce-card { width:min(620px,100%); max-height:calc(100vh - 48px); display:flex; flex-direction:column; overflow:hidden; background:#fffaf0; border:1px solid #e5cfaa; border-radius:24px; box-shadow:0 26px 80px rgba(43,32,18,.30); }
-    .announce-head { display:flex; gap:14px; align-items:center; padding:22px 24px 16px; background:linear-gradient(135deg,#fffdf7 0%,#f7ecd7 100%); border-bottom:1px solid #ecdcc0; }
-    .announce-mark { width:54px; height:54px; flex:0 0 54px; display:grid; place-items:center; border-radius:17px; background:#f3e6c8; border:1px solid #e6d1aa; }
-    .announce-mark svg { width:42px; height:42px; }
-    .announce-kicker { font-size:11px; letter-spacing:.14em; color:#9a7d53; font-weight:700; }
-    .announce-head h2 { margin:3px 0 4px; font-size:21px; color:#3f2e1c; }
-    .announce-meta { display:flex; align-items:center; gap:8px; font-size:12px; color:#8b7454; }
-    .announce-version { display:inline-block; padding:2px 8px; border-radius:999px; color:#4d6d37; background:#e9f1dc; border:1px solid #c9dab0; font-weight:700; }
-    .announce-body { padding:16px 24px 8px; overflow:auto; }
-    .announce-github { font-size:12.5px; color:#5c4930; padding:9px 12px; border-radius:12px; background:#f7efdf; border:1px dashed #dcc5a0; margin-bottom:12px; word-break:break-all; }
-    .announce-github a { color:#356f52; font-weight:700; text-decoration:none; }
-    .announce-github a:hover { text-decoration:underline; }
-    .announce-item { display:flex; gap:11px; padding:11px 12px; border-radius:14px; margin-bottom:10px; border:1px solid #ead7b6; background:#fffdf7; }
-    .announce-item.stop { border-color:#efc2b3; background:#fff3ed; }
-    .announce-item.capture { border-color:#f0d59e; background:#fff8e6; }
-    .announce-item .ai-icon { width:28px; height:28px; flex:0 0 28px; display:grid; place-items:center; border-radius:9px; background:#f6e7cb; color:#8e5d25; font-size:16px; font-weight:800; }
-    .announce-item.stop .ai-icon { background:#fbe0d5; color:#a23f2f; }
-    .announce-item.capture .ai-icon { background:#fbe9b9; color:#916414; }
-    .announce-item .ai-title { font-weight:800; font-size:13.5px; color:#49351f; margin-bottom:2px; }
-    .announce-item p { margin:0; font-size:12.5px; line-height:1.65; color:#6f5a3d; }
-    .announce-notes { display:grid; grid-template-columns:1fr 1fr; gap:7px 18px; padding:4px 2px 8px; }
-    .announce-note { font-size:12px; line-height:1.55; color:#735f42; }
-    .announce-note b { color:#4a3823; }
-    .announce-foot { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:14px 24px 18px; border-top:1px solid #ecdcc0; background:#fffaf0; }
-    .announce-foot small { color:#9a805a; font-size:11.5px; line-height:1.5; }
-    .announce-enter { border:1px solid #577b3d; background:#6f9550; color:#fffdf5; border-radius:999px; padding:9px 20px; font:700 13px "Microsoft YaHei UI","Trebuchet MS",sans-serif; cursor:pointer; white-space:nowrap; box-shadow:0 4px 12px rgba(86,113,62,.22); }
-    .announce-enter:hover { background:#5f8443; }
-    @media (max-width:640px) { .announce-overlay { padding:12px; } .announce-head, .announce-body, .announce-foot { padding-left:16px; padding-right:16px; } .announce-notes { grid-template-columns:1fr; } .announce-foot { align-items:flex-start; flex-direction:column; } }
+    #reloadMap { border:1px solid #577b3d; background:#6f9550; color:#fffdf5; border-radius:999px; padding:9px 20px; font:700 13px "Microsoft YaHei UI","Trebuchet MS",sans-serif; cursor:pointer; white-space:nowrap; box-shadow:0 4px 12px rgba(86,113,62,.22); }
+    #reloadMap:hover { background:#5f8443; }
     button.monitor { font:inherit; cursor:pointer; }
     button.monitor.on { color:#fff; background:#4f9a4b; border-color:#3f863f; box-shadow:0 2px 8px rgba(58,120,58,.25); }
     button.monitor:disabled { opacity:.6; cursor:wait; }
@@ -301,17 +271,6 @@
     html[data-theme="dark"] .map-tools button { background:rgba(17,43,52,.96); border-color:#3a6673; color:#e1edef; box-shadow:0 4px 10px rgba(0,0,0,.3); }
     html[data-theme="dark"] .map-tools button:hover { background:#1d4b57; border-color:#5f8e9a; }
     html[data-theme="dark"] .map-label { fill:#f2f8f8; stroke:#08181e; }
-    html[data-theme="dark"] .announce-overlay { background:rgba(2,12,16,.62); }
-    html[data-theme="dark"] .announce-card { background:#0f2730; border-color:#2c4e59; }
-    html[data-theme="dark"] .announce-head { background:linear-gradient(135deg,#132e38 0%,#0d232b 100%); border-bottom-color:#2a4b55; }
-    html[data-theme="dark"] .announce-head h2, html[data-theme="dark"] .announce-item .ai-title, html[data-theme="dark"] .announce-note b { color:#e9f2f2; }
-    html[data-theme="dark"] .announce-body { background:#0f2730; }
-    html[data-theme="dark"] .announce-item { background:#132f38; border-color:#2d505b; }
-    html[data-theme="dark"] .announce-item p, html[data-theme="dark"] .announce-note, html[data-theme="dark"] .announce-foot small { color:#b8ccd0; }
-    html[data-theme="dark"] .announce-foot { background:#0f2730; border-top-color:#2a4b55; }
-    html[data-theme="dark"] .announce-github { background:#16343d; border-color:#315864; color:#b9cdd1; }
-    html[data-theme="dark"] .announce-kicker, html[data-theme="dark"] .announce-meta { color:#9db6ba; }
-    html[data-theme="dark"] .announce-mark { background:#1a3b42; border-color:#315864; }
     html[data-theme="dark"] .rainbow-banner { color:#e9f2f2; }
     html[data-theme="dark"] aside *,
     html[data-theme="dark"] aside *::before,
@@ -400,10 +359,6 @@
     #feedbackCopy { background:#51793e; color:white; border:1px solid #426231; }
     #feedbackCopy:hover { background:#406330; }
     #feedbackCopyStatus { font-size:12px; line-height:1.4; }
-    .announce-meta { flex-wrap:wrap; }
-    .announce-note a { color:#356f52; }
-    html[data-theme="dark"] .announce-note a, html[data-theme="dark"] .announce-github a { color:#afe4ca; }
-    .announce-note strong { color:var(--red); }
   </style>
 </head>
 <body>
@@ -598,7 +553,7 @@
       <div class="brand">
         <svg class="brand-ico" viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg>
         <div>
-          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.1 · A770 维护版</span></h1>
+          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.2 · yueying维护版</span></h1>
           <p class="sub" id="subtitle">北京时间 — | — 个有效实体 | — 个有效生物</p>
         </div>
       </div>
@@ -726,58 +681,17 @@
   <section id="serviceNotice" class="card" role="status" hidden style="margin:24px auto;width:min(92%,480px)">
     <h2 id="serviceTitle"></h2>
     <p id="serviceMessage"></p>
-    <button type="button" class="announce-enter" id="reloadMap" hidden>刷新页面</button>
+    <button type="button" id="reloadMap" hidden>刷新页面</button>
   </section>
   <div id="tip" class="tip hidden"></div>
   <div id="pin" class="tip card hidden"></div>
 
-  <div id="announcement" class="announce-overlay" role="dialog" aria-modal="true" aria-labelledby="announceTitle">
-    <div class="announce-card">
-      <div class="announce-head">
-        <div class="announce-mark"><svg viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg></div>
-        <div>
-          <div class="announce-kicker">使用前请阅读</div>
-          <h2 id="announceTitle">星布谷地 · 资源地图</h2>
-          <div class="announce-meta"><span class="announce-version" id="announceVersion">v1.1.0.1 · A770 维护版</span><span>非官方个人维护 · 本地快照</span></div>
-        </div>
-      </div>
-      <div class="announce-body">
-        <div class="announce-github">
-          <a id="announceGithub" href="https://github.com/cc1973874148-ctrl/petitplanet-resource-map" target="_blank" rel="noopener noreferrer">A770 维护版源码（含地图页面）</a><br>
-          基于 <a href="https://github.com/WeskNissenFOX/petitplanet-resource-map" target="_blank" rel="noopener noreferrer">WeskNissenFOX 与原项目贡献者</a> 的 v1.1.0 版本修改。
-        </div>
-        <div class="announce-item stop">
-          <div class="ai-icon">!</div>
-          <div><div class="ai-title">关闭网页不会停止后台服务</div><p>请在页面顶部或启动器中点击“停止服务”，也可以退出启动器。后台进程退出后，服务才完全停止。停服会清理地图、实体、地形和 UID 等临时缓存。下次使用时需要重新抓取。图鉴星级进度和本地结构报告会保留。</p></div>
-        </div>
-        <div class="announce-item capture">
-          <div class="ai-icon">↻</div>
-          <div><div class="ai-title">持续抓取会造成游戏卡顿</div><p>“持续抓取”会周期性触发外部 PSS 快照，可能造成 0.3–1 秒的卡顿。建议优先使用“单次抓取”，只在需要观察变化时开启持续抓取。</p></div>
-        </div>
-        <div class="announce-notes">
-          <div class="announce-note"><b>首次使用</b>　点击“单次抓取”，自动校验游戏进程身份并识别 UID，重建当前账号的星球地形。发布包不携带任何人的地形或实体缓存。</div>
-          <div class="announce-note"><b>运行条件</b>　Windows 10/11 64 位。游戏已启动并进入岛屿世界。游戏更新后内存偏移可能失效。</div>
-          <div class="announce-note"><b>本地运行</b>　抓取服务仅监听 127.0.0.1。本维护版不会自动检查上游更新，也不会上传抓取数据。点击项目链接会打开外部网站。</div>
-          <div class="announce-note"><b>抓取失败时</b>　点击提示中的“复制简短结果”，即可分享简短说明。无需另外运行诊断工具。</div>
-          <div class="announce-note"><b>外部读取</b>　通过 Windows PSS 外部快照读取，不注入 DLL、不写游戏内存。<strong>读取游戏进程可能违反游戏服务条款，存在账号或封号风险，请自行评估并承担。</strong></div>
-          <div class="announce-note"><b>其他玩家星球 / 星海小岛</b>　前往其他玩家星球或星海旅行小岛后重新点击“单次抓取”，会自动识别当前世界并重建该处地形与资源。星海小岛使用独立 TGrid 原点。返回主星球时再次抓取即可。</div>
-          <div class="announce-note"><b>多人地图</b>　抓取结果会包含同地图其他玩家的信息。分享截图或数据前请自行检查。</div>
-          <div class="announce-note"><b>免费与非商业使用</b>　本工具免费发布，源码公开，禁止付费售卖或商业分发。原作者的<a href="https://afdian.com/a/WNF074" target="_blank" rel="noopener noreferrer">自愿赞助页</a>由原作者维护。赞助不影响下载、功能或更新，也不提供付费内容、优先支持或商业授权。</div>
-          <div class="announce-note"><b>开发中声明</b>　本软件仍在持续完善中，可能存在任何形式的 Bug、卡顿或数据识别错误。欢迎反馈或提交问题，敬请谅解。</div>
-          <div class="announce-note"><b>非官方工具</b>　与游戏官方无关联。图标、模型等素材的权利归各自权利人所有。</div>
-        </div>
-      </div>
-      <div class="announce-foot">
-        <small>每次打开页面都会显示本公告。</small>
-        <button class="announce-enter" id="announceClose" type="button">我知道了，进入地图</button>
-      </div>
-    </div>
-  </div>
-
   <script src="/map-assets/vendor/three.min.js"></script>
   <script>
-const APP_VERSION="v1.1.0.1";
-const APP_EDITION=APP_VERSION+" · A770 维护版";
+const APP_VERSION="v1.1.0.2";
+const APP_EDITION=APP_VERSION+" · yueying维护版";
+document.getElementById("appTitleVersion").textContent=APP_EDITION;
+document.title="星布谷地 · 资源地图 "+APP_EDITION;
 const KIND_ICON = { tree:"ic-tree", bush:"ic-bush", grass:"ic-grass", flower:"ic-flower", crop:"ic-crop", mushroom:"ic-mushroom", seaplant:"ic-seaplant", coral:"ic-seaplant", duckweed:"ic-duckweed", reef:"ic-reef", reefhole:"ic-reef-hole", shell:"ic-shell", mineral:"ic-ore", item:"ic-item", collectible:"ic-collectible", facility:"ic-gameplay", snowball:"ic-snowball", snowman:"ic-snowman", soilpile:"ic-soilpile", fish:"ic-fish", insect:"ic-insect", beach:"ic-beach", creature:"ic-creature", building:"ic-building", furniture:"ic-furniture", chest:"ic-chest", signpost:"ic-signpost", gameplay:"ic-gameplay", boat:"ic-boat", npc:"ic-npc", otherplayer:"ic-player", scene:"ic-scene", mesh:"ic-mesh", other:"ic-other", unknown:"ic-other", player:"ic-player" };
 const KIND_LABEL = { tree:"树木", bush:"灌木", grass:"草丛", flower:"花卉", crop:"农作物", mushroom:"菌类", seaplant:"海生植物", coral:"海底珊瑚", duckweed:"浮水植物", reef:"大礁石", reefhole:"礁石洞", shell:"贝壳", mineral:"矿物", item:"物品", collectible:"收集物", facility:"设施", fish:"鱼类", insect:"昆虫", beach:"海滩生物", creature:"其他生物", building:"建筑", furniture:"家具", chest:"箱子", gameplay:"玩法设施", boat:"船只", npc:"NPC/角色", otherplayer:"其他玩家", scene:"场景", mesh:"模型", other:"其他", unknown:"未知", player:"玩家" };
 const KIND_COLOR = { tree:"#3f8f57", bush:"#5a9f4a", grass:"#68a955", flower:"#e85fa0", crop:"#b7a23c", mushroom:"#b0714a", seaplant:"#3a9d8f", coral:"#c77f8f", duckweed:"#6fb56c", reef:"#b48a6a", reefhole:"#46505b", shell:"#e8a6c0", mineral:"#7a7f8c", item:"#6c8fb5", collectible:"#d7a64a", facility:"#e0a63a", fish:"#2f7fd0", insect:"#7a5a2e", beach:"#d9792e", creature:"#9b8a2f", building:"#d9a85c", furniture:"#b07a4a", chest:"#b07a4a", gameplay:"#e0a63a", boat:"#4f86a6", npc:"#e08a3a", otherplayer:"#2f6fd6", scene:"#7f8fa6", mesh:"#7f8fa6", other:"#8a94a0", unknown:"#9aa3ad", player:"#d92b3a" };
@@ -4908,7 +4822,6 @@ function navKeyFromEvent(ev){
 }
 function navBlocked(ev){
   if(state.sessionEnded) return true;
-  if(document.body.classList.contains("announce-open")) return true;
   const t=ev && ev.target;
   if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||""))) return true;
   return false;
@@ -5395,8 +5308,6 @@ setInterval(()=>{
     const shell=document.querySelector("main");
     shell.hidden=true;
     shell.replaceChildren();
-    $("announcement").classList.add("hidden");
-    document.body.classList.remove("announce-open");
     $("serviceTitle").textContent=changed?"本地服务已更换":"本地资源地图服务正在停止";
     $("serviceMessage").textContent=changed
       ?"已清除旧地图。请刷新页面，连接当前服务后再操作。"
@@ -5602,25 +5513,6 @@ setInterval(()=>{
   refreshMonitorStatus().then(m=>{ if(sameServer(m) && !state.initialized) loadLatest(true); });
   syncAutoStatus();
 })();
-</script>
-<script>
-(function(){
-  const overlay=document.getElementById('announcement');
-  if(!overlay) return;
-  const ver=document.getElementById('announceVersion');
-  if(ver) ver.textContent=APP_EDITION;
-  const titleVer=document.getElementById('appTitleVersion');
-  if(titleVer) titleVer.textContent=APP_EDITION;
-  document.title="星布谷地 · 资源地图 "+APP_EDITION;
-  document.body.classList.add('announce-open');
-  const shell=document.querySelector('main');
-  shell.inert=true;
-  const close=()=>{ overlay.classList.add('hidden'); document.body.classList.remove('announce-open'); shell.inert=false; };
-  const btn=document.getElementById('announceClose');
-  if(btn) btn.addEventListener('click', close);
-  document.addEventListener('keydown', e=>{ if(e.key==='Escape') close(); });
-})();
-
 </script>
 </body>
 </html>

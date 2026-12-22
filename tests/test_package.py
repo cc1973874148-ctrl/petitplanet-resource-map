@@ -12,7 +12,7 @@ import zipfile
 from tools import build_portable as portable
 
 
-def launcher_header(revision=1):
+def launcher_header(revision=2):
     # Only the fields read by the preflight check. This fixture is not executable.
     data = bytearray(256)
     data[:2] = b"MZ"
@@ -21,6 +21,7 @@ def launcher_header(revision=1):
     struct.pack_into("<H", data, 128 + 24, 0x20B)
     struct.pack_into("<H", data, 128 + 24 + 68, 2)
     data.extend("ResourceMapLauncher.exe\0".encode("utf-16le"))
+    data.extend("程序文件".encode("utf-16le"))
     data.extend(struct.pack("<IIII", 0xFEEF04BD, 0x10000, 0x10001, revision))
     return bytes(data)
 
@@ -43,7 +44,7 @@ class PortableTest(unittest.TestCase):
             (self.root / name).write_bytes(f"current {name}".encode())
         self.names = {key: {"1": "通用名称"} for key in portable.NAME_KEYS}
         self.entries = dict.fromkeys(portable.REQUIRED + portable.TABLES, b'{"item":1}')
-        self.entries.update(dict.fromkeys(portable.ALIASES, b"old launcher"))
+        self.entries.update(dict.fromkeys(portable.SEED_LAUNCHERS, b"old launcher"))
         self.entries.update({
             "state/terrain.json": json.dumps({**self.names, "grid": "private"}).encode(),
             "state/star_map.json": b"private", "state/game_profile.json": b"private",
@@ -70,19 +71,46 @@ class PortableTest(unittest.TestCase):
         first = self.build_fixture()
         self.assertEqual(first, hashlib.sha256(self.output.read_bytes()).hexdigest())
         with zipfile.ZipFile(self.output) as z:
-            expected = set(portable.CODE + portable.DOCS + portable.ALIASES + portable.TABLES
-                           + portable.REQUIRED + ("icons/item.png", "state/terrain_names.json"))
-            self.assertEqual(z.namelist(), sorted(expected))
+            names = set(portable.CODE + portable.DOCS + portable.TABLES
+                        + portable.REQUIRED + ("icons/item.png", "state/terrain_names.json"))
+            self.assertEqual(z.namelist(), ["星布谷地资源地图.exe"] + ["程序文件/" + n for n in sorted(names)])
+            self.assertEqual(z.read("星布谷地资源地图.exe"), launcher_header())
+            self.assertNotIn("PetitPlanetMap.exe", z.namelist())
             for name in portable.CODE + portable.DOCS:
-                self.assertEqual(z.read(name), (self.root / name).read_bytes())
-            for name in portable.ALIASES:
-                self.assertEqual(z.read(name), launcher_header())
+                self.assertEqual(z.read("程序文件/" + name), (self.root / name).read_bytes())
             for name in portable.TABLES + portable.REQUIRED + ("icons/item.png",):
-                self.assertEqual(z.read(name), self.entries[name])
-            self.assertEqual(json.loads(z.read("state/terrain_names.json")), self.names)
-        os.utime(self.root / "README.md", (1600000000, 1600000000))
+                self.assertEqual(z.read("程序文件/" + name), self.entries[name])
+            self.assertEqual(json.loads(z.read("程序文件/state/terrain_names.json")), self.names)
+        os.utime(self.root / "使用说明.txt", (1600000000, 1600000000))
         custom = self.launcher.rename(self.root / "custom.exe")
         self.assertEqual(first, self.build_fixture(custom))
+
+    def test_single_chinese_entry_after_extraction(self):
+        self.build_fixture()
+        folder = self.root / "测试 解压目录"
+        with zipfile.ZipFile(self.output) as package:
+            package.extractall(folder)
+        self.assertEqual({item.name for item in folder.iterdir()}, {"星布谷地资源地图.exe", "程序文件"})
+        self.assertTrue((folder / "星布谷地资源地图.exe").is_file())
+        for name in ("runtime/python.exe", "snapshot_server.py", "snapshot_view.html",
+                     "state/terrain_names.json", "使用说明.txt", "LICENSE"):
+            self.assertTrue((folder / "程序文件" / name).is_file())
+        with zipfile.ZipFile(self.output, "a") as package:
+            package.writestr("another.exe", b"unexpected launcher")
+        with self.assertRaisesRegex(ValueError, "one launcher"):
+            portable.verify(self.output, {})
+
+    def test_no_promotional_assets_or_update_files(self):
+        self.entries.update({entry: b"not for distribution" for entry in (
+            "map-assets/afdian.png", "map-assets/github.png", "map-assets/announcement.html",
+            "update.json", "RELEASE_NOTES.md", "UPDATE_ANNOUNCEMENT.md",
+        )})
+        self.build_fixture()
+        with zipfile.ZipFile(self.output) as package:
+            self.assertEqual(set(portable.DOCS), {"LICENSE", "THIRD_PARTY_NOTICES.md", "使用说明.txt"})
+            for name in package.namelist():
+                self.assertNotIn(b"not for distribution", package.read(name))
+            self.assertFalse(any(name.endswith("README.md") for name in package.namelist()))
 
     def test_requires_original_seed_and_protects_input(self):
         digest = self.write_seed()
@@ -97,7 +125,8 @@ class PortableTest(unittest.TestCase):
         self.entries["星布谷地资源地图.exe"] = launcher_header()
         with self.assertRaisesRegex(ValueError, "seed launcher"):
             self.build_fixture()
-        for data in (launcher_header(revision=0), b"MZ"):
+        for data in (launcher_header(revision=0), launcher_header(revision=1),
+                     launcher_header().replace("程序文件".encode("utf-16le"), b""), b"MZ"):
             self.launcher.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "ResourceMapLauncher"):
                 self.build_fixture()
@@ -123,7 +152,7 @@ class PortableTest(unittest.TestCase):
             self.build_fixture()
 
     def test_rejects_build_paths(self):
-        for path, encoding in ((self.launcher, "utf-16le"), (self.root / "README.md", "utf-8")):
+        for path, encoding in ((self.launcher, "utf-16le"), (self.root / "使用说明.txt", "utf-8")):
             data = path.read_bytes()
             path.write_bytes(data + str(self.root).encode(encoding))
             with self.assertRaisesRegex(ValueError, "Local path"):

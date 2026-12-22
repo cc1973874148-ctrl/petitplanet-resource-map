@@ -12,10 +12,12 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0.1"
+VERSION = "1.1.0.2"
 SEED_SHA256 = "d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb"
 LAUNCHER = "launcher/bin/Release/net48/ResourceMapLauncher.exe"
-ALIASES = ("PetitPlanetMap.exe", "星布谷地资源地图.exe")
+SEED_LAUNCHERS = ("PetitPlanetMap.exe", "星布谷地资源地图.exe")
+ENTRY = "星布谷地资源地图.exe"
+FILES = "程序文件/"
 CODE = (
     "snapshot_server.py", "snapshot_view.html", "snapshot_collect.py", "snapshot.py",
     "game_process.py", "capture_worker.py", "capture_diagnostics.py", "capture_feedback.py",
@@ -23,16 +25,15 @@ CODE = (
     "entity_extract.py", "codex_collector.py", "world_ops.py", "build_terrain_height.py",
     "field_audit.py", "game_profile.py",
 )
-DOCS = (
-    "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "RELEASE_NOTES.md", "使用说明.txt",
-    "docs/a770/controls.png", "docs/a770/feedback.png", "docs/a770/bar.png", "docs/a770/bar-collapsed.png",
-)
+# Package only end-user instructions and required notices. Repository
+# documentation, release history and preview images stay outside the app.
+DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "使用说明.txt")
 TABLES = (
     "state/quality_by_name.json", "state/quality_by_config.json",
     "state/codex_catalog.json", "state/recipe_catalog.json",
 )
 NAME_KEYS = ("names", "names_by_config", "official_names_by_config", "official_names_by_stem")
-TREES = ("runtime/", "map-assets/", "icons/")
+TREES = ("runtime/", "map-assets/hitmasks/", "icons/")
 REQUIRED = (
     "runtime/python.exe", "runtime/python314.dll", "runtime/LICENSE.txt",
     "runtime/DLLs/_ctypes.pyd", "runtime/Lib/encodings/__init__.py",
@@ -67,7 +68,7 @@ def local_file(path: Path) -> bytes:
 
 
 def check_launcher(data: bytes, seed: zipfile.ZipFile) -> None:
-    if any(data == seed.read(name) for name in ALIASES):
+    if any(data == seed.read(name) for name in SEED_LAUNCHERS):
         raise ValueError("Rebuild the launcher. The seed launcher cannot be used.")
     # Check PE32+ x64 GUI, original assembly name and VS_FIXEDFILEINFO file version.
     # These catch build mistakes. The caller must supply a trusted local build.
@@ -76,7 +77,8 @@ def check_launcher(data: bytes, seed: zipfile.ZipFile) -> None:
     version = struct.pack("<IIII", 0xFEEF04BD, 0x10000, major << 16 | minor, build << 16 | revision)
     if (not data.startswith(b"MZ") or pe < 64 or data[pe:pe + 6] != b"PE\0\0\x64\x86"
             or data[pe + 24:pe + 26] != b"\x0b\x02" or data[pe + 92:pe + 94] != b"\x02\0"
-            or "ResourceMapLauncher.exe\0".encode("utf-16le") not in data or version not in data):
+            or "ResourceMapLauncher.exe\0".encode("utf-16le") not in data or version not in data
+            or FILES.rstrip("/").encode("utf-16le") not in data):
         raise ValueError(f"Expected an x64 GUI ResourceMapLauncher.exe version {VERSION}")
 
 
@@ -103,10 +105,10 @@ def seed_files(seed: zipfile.ZipFile) -> list[str]:
                 or stat.S_ISLNK(info.external_attr >> 16)):
             raise ValueError("Unsafe or duplicate seed entry")
         seen.add(name.casefold())
-        if name.startswith(TREES) or name in TABLES:
+        if name.startswith(TREES) or name in REQUIRED or name in TABLES:
             selected.append(name)
     present = set(seed.namelist())
-    for name in REQUIRED + TABLES + ALIASES + ("state/terrain.json",):
+    for name in REQUIRED + TABLES + SEED_LAUNCHERS + ("state/terrain.json",):
         if name not in present or not seed.getinfo(name).file_size:
             raise ValueError(f"Missing or empty seed entry: {name}")
     return selected
@@ -117,23 +119,32 @@ def write_package(seed: zipfile.ZipFile, dest: Path, launcher: Path) -> dict[str
     exe = local_file(launcher)
     check_launcher(exe, seed)
     local = {name: local_file(ROOT / name) for name in CODE + DOCS}
-    local.update(dict.fromkeys(ALIASES, exe))
     local["state/terrain_names.json"] = terrain_names(seed)
     hashes = {}
     with zipfile.ZipFile(dest, "w") as output:
-        for name in sorted(copied + list(local)):
-            data = local[name] if name in local else seed.read(name)
+        # One visible entry. All runtime files and documentation stay together
+        # relative to the launcher, regardless of the working directory.
+        for name in [ENTRY, *sorted(copied + list(local))]:
+            if name == ENTRY:
+                dest_name, data = ENTRY, exe
+            else:
+                dest_name = FILES + name
+                data = local[name] if name in local else seed.read(name)
             # Use fixed timestamps and DOS attributes, independent of the build host.
-            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info = zipfile.ZipInfo(dest_name, (1980, 1, 1, 0, 0, 0))
             info.create_system = 0
             info.external_attr = 0x20
             output.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
-            hashes[name] = hashlib.sha256(data).digest()
+            hashes[dest_name] = hashlib.sha256(data).digest()
     return hashes
 
 
 def verify(dest: Path, hashes: dict[str, bytes]) -> None:
     with zipfile.ZipFile(dest) as package:
+        if ([n for n in package.namelist() if not n.startswith(FILES)] != [ENTRY]
+                or [n for n in package.namelist() if n.lower().endswith(".exe")
+                    and not n.startswith(FILES + "runtime/")] != [ENTRY]):
+            raise ValueError("Expected exactly one launcher at the root")
         if package.namelist() != list(hashes):
             raise ValueError("Unexpected package contents")
         for name, expected in hashes.items():

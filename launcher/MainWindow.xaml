@@ -1,8 +1,8 @@
 <Window x:Class="ResourceMapLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="星布谷地 · 资源地图 A770 维护版 v1.1.0.1"
-        Width="1080" Height="720"
+        Title="星布谷地 · 资源地图 yueying维护版 v1.1.0.2"
+        Width="1080" Height="640"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/Assets/app_icon.png"
@@ -273,7 +273,7 @@
             </Border>
             <TextBlock Text="星布谷地 · 资源地图" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource T_58432B}" Margin="9,0,0,0" VerticalAlignment="Center"/>
             <Border Background="{DynamicResource B_EADFC8}" BorderBrush="{DynamicResource E_DECBA8}" BorderThickness="1" CornerRadius="9" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="A770 维护版 v1.1.0.1" FontSize="10" Foreground="{DynamicResource T_9A825C}"/>
+              <TextBlock Text="yueying维护版 v1.1.0.2" FontSize="10" Foreground="{DynamicResource T_9A825C}"/>
             </Border>
           </StackPanel>
           <TextBlock Grid.Column="1" Text="LOCAL RESOURCE MAP" FontSize="10" Foreground="{DynamicResource T_A08A67}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -326,9 +326,9 @@
               </StackPanel>
 
               <TextBlock Grid.Row="1" Margin="0,20,0,8" FontSize="27" FontWeight="Bold" LineHeight="36" Foreground="{DynamicResource T_FBF4E1}" TextWrapping="Wrap">
-                <Run Text="把星球的每一份资源，"/><LineBreak/><Run Text="装进"/><Run Text="一张本地地图" Foreground="{DynamicResource T_F0CF82}"/><Run Text="。"/>
+                <Run Text="星球资源地图"/><LineBreak/><Run Text="yueying维护版" Foreground="{DynamicResource T_F0CF82}"/>
               </TextBlock>
-              <TextBlock Grid.Row="2" Text="外部只读快照，自动识别当前星球与账号。树、矿石、鱼群、建筑与玩家，都在这张只属于你的地图里。" FontSize="12.5" Foreground="{DynamicResource T_CBD8BF}" TextWrapping="Wrap" LineHeight="21" MaxWidth="330" HorizontalAlignment="Left"/>
+              <TextBlock Grid.Row="2" Text="进入星球后，点「单次抓取」查看树木、矿石和鱼群。想多看一些地图，可以收起底部操作栏。" FontSize="12.5" Foreground="{DynamicResource T_CBD8BF}" TextWrapping="Wrap" LineHeight="21" MaxWidth="330" HorizontalAlignment="Left"/>
 
               <Border Grid.Row="3" Margin="0,16,0,0" Width="338" Height="238" CornerRadius="16" HorizontalAlignment="Left" BorderBrush="#44FFF5DC" BorderThickness="1" Background="{DynamicResource B_1F5A63}" ClipToBounds="True">
                 <Border.Effect>
@@ -348,9 +348,9 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                   <Ellipse Width="5" Height="5" Fill="#E0AE45" VerticalAlignment="Center"/>
-                  <TextBlock Text="免费 · 源码公开 · 非商业" FontSize="10.5" Foreground="{DynamicResource T_D9CDA9}" Margin="6,0,0,0"/>
+                  <TextBlock Text="免费 · 仅限非商业使用" FontSize="10.5" Foreground="{DynamicResource T_D9CDA9}" Margin="6,0,0,0"/>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="仅供学习研究" FontSize="10.5" Foreground="{DynamicResource T_AFC2A5}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="本地运行" FontSize="10.5" Foreground="{DynamicResource T_AFC2A5}" VerticalAlignment="Center"/>
               </Grid>
             </Grid>
           </Grid>
@@ -359,7 +359,6 @@
         <!-- right panel -->
         <Grid Grid.Column="1" Margin="26,20,28,16" Background="{DynamicResource B_FFFCF6}">
           <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -533,8 +532,8 @@
             </Border>
           </UniformGrid>
 
-          <!-- first use / other planet note -->
-          <Border Grid.Row="5" Margin="0,10,0,0" CornerRadius="13" Background="{DynamicResource B_FAF4E5}" BorderBrush="{DynamicResource E_DFCBA7}" BorderThickness="1" Padding="10,8">
+          <!-- local map controls -->
+          <Border Grid.Row="5" Margin="0,10,0,0" VerticalAlignment="Top" CornerRadius="13" Background="{DynamicResource B_FAF4E5}" BorderBrush="{DynamicResource E_DFCBA7}" BorderThickness="1" Padding="10,8">
             <StackPanel Orientation="Horizontal">
               <Border Width="29" Height="29" CornerRadius="9" Background="{DynamicResource B_E9DFC5}" BorderBrush="{DynamicResource E_DDCBA9}" BorderThickness="1" VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18">
@@ -546,40 +545,21 @@
                 </Viewbox>
               </Border>
               <StackPanel Margin="10,0,0,0">
-                <TextBlock Text="第一次打开地图时，点击“单次抓取”；也支持前往其他玩家星球" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource T_5A452B}"/>
-                <TextBlock Text="自动识别 PID / UID 并重建当前星球；进入其他玩家星球后重新抓取即可重建该星球。" FontSize="9.5" Foreground="{DynamicResource T_9B845F}" Margin="0,1,0,0"/>
-                <TextBlock Text="本软件仍在持续完善中，可能存在任何形式的 Bug、卡顿或识别错误；欢迎反馈或提交问题，敬请谅解。" FontSize="9" Foreground="{DynamicResource T_A8783F}" Margin="0,2,0,0"/>
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
-          <!-- open-source / free declaration -->
-          <Border Grid.Row="6" Margin="0,10,0,0" VerticalAlignment="Top" CornerRadius="13" Background="{DynamicResource B_FFF3ED}" BorderBrush="{DynamicResource E_EFC8B9}" BorderThickness="1" Padding="10,8">
-            <StackPanel Orientation="Horizontal">
-              <Border Width="29" Height="29" CornerRadius="9" Background="{DynamicResource B_FBE2D8}" BorderBrush="{DynamicResource E_EFC8B9}" BorderThickness="1" VerticalAlignment="Top">
-                <TextBlock Text="i" FontFamily="Trebuchet MS" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource T_A14D38}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-              <StackPanel Margin="10,0,0,0">
-                <TextBlock Text="免费与非商业使用" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource T_56412A}"/>
-                <TextBlock Text="原作者 WeskNissenFOX 与项目贡献者 · PolyForm Noncommercial 1.0.0" FontSize="9.5" Foreground="{DynamicResource T_9B845F}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                <TextBlock Text="本软件免费提供，源码公开，禁止商业用途。请勿付费购买。" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource AlertRed}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                <TextBlock Text="请遵守游戏用户协议，勿滥用工具。" FontSize="9" Foreground="{DynamicResource T_A8783F}" Margin="0,2,0,0"/>
+                <TextBlock Text="切换星球后，重新抓取一次" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource T_5A452B}"/>
+                <TextBlock Text="进入其他玩家的星球或返回自己的星球后，在地图中点击“单次抓取”即可刷新地图。" FontSize="9.5" Foreground="{DynamicResource T_9B845F}" Margin="0,1,0,0"/>
+                <TextBlock Text="工具箱中可查看图鉴、菜谱，也可在设置中修改快捷键。" FontSize="9" Foreground="{DynamicResource T_A8783F}" Margin="0,2,0,0"/>
               </StackPanel>
             </StackPanel>
           </Border>
 
           <!-- footer -->
-          <Grid Grid.Row="7">
+          <Grid Grid.Row="6">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Height="28" VerticalAlignment="Center">
-              <Button Style="{StaticResource LinkButtonStyle}" Click="ToolboxButton_Click" Content="工具箱·设置"/>
-              <TextBlock Text="·" FontSize="10" Foreground="{DynamicResource T_C4B18F}" VerticalAlignment="Center" Margin="7,0"/>
-              <Button Style="{StaticResource LinkButtonStyle}" Click="SourceButton_Click" Content="维护版仓库" ToolTip="在浏览器打开 A770 维护版 GitHub 仓库"/>
-              <TextBlock Text="·" FontSize="10" Foreground="{DynamicResource T_C4B18F}" VerticalAlignment="Center" Margin="7,0"/>
-              <Button Style="{StaticResource LinkButtonStyle}" Click="AnnouncementButton_Click" Content="使用公告"/>
+              <Button Style="{StaticResource LinkButtonStyle}" Click="ToolboxButton_Click" Content="工具箱与设置"/>
               <TextBlock Text="·" FontSize="10" Foreground="{DynamicResource T_C4B18F}" VerticalAlignment="Center" Margin="7,0"/>
               <StackPanel Orientation="Horizontal" Height="28" VerticalAlignment="Center" ToolTip="切换深色/浅色模式">
                 <Viewbox Width="19" Height="19" VerticalAlignment="Center" Margin="0,0,5,0">

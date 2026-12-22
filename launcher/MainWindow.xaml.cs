@@ -27,7 +27,7 @@ namespace ResourceMapLauncher
     public partial class MainWindow : Window
     {
         private const string BaseUrl = LauncherEdition.BaseUrl;
-        private const string TrayTitle = "星布谷地资源地图 · A770 维护版";
+        private const string TrayTitle = "星布谷地资源地图 · yueying维护版";
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct PROCESSENTRY32
@@ -93,9 +93,7 @@ namespace ResourceMapLauncher
         private bool _startupWarningOpen;
         private string _gameProfile = "auto";
         private bool _installWarningShown;
-        // Core files every package must carry. A ZIP downloaded from GitHub can
-        // be incomplete, or the user may have copied only the EXE; without these
-        // the service would silently fail to start. Check before spawning Python.
+        // Check for an incomplete ZIP extraction before starting the bundled service.
         private static readonly string[] RequiredInstallFiles =
         {
             "snapshot_server.py", "snapshot_view.html", "snapshot_collect.py",
@@ -117,7 +115,7 @@ namespace ResourceMapLauncher
         {
             InitializeComponent();
             WindowFrame.AddRoundedFrame(this, Root, "E_D9C7A5");
-            _root = AppDomain.CurrentDomain.BaseDirectory;
+            _root = LauncherEdition.Files;
             AppendLog("启动器启动 " + LauncherEdition.Id);
             _gameProfile = ReadGameProfile();
             ApplyGameProfileUI();
@@ -247,7 +245,7 @@ namespace ResourceMapLauncher
 
             AppendLog("启动前检查失败：安装文件不完整，缺少 " + string.Join("、", missing));
             SetState(ServiceState.Failed);
-            ServiceHint.Text = "安装文件不完整，请重新下载完整 ZIP 并重新解压后再试。";
+            ServiceHint.Text = "安装文件不完整，请将压缩包完整解压到新目录后再试。";
             if (!_installWarningShown)
             {
                 _installWarningShown = true;
@@ -267,7 +265,7 @@ namespace ResourceMapLauncher
                 MessageBox.Show(this,
                     "安装文件不完整，无法启动本地服务。\n\n缺少：\n" + detail + nested +
                     "\n\n请将维护版 ZIP 完整解压到新目录后再运行。\n" +
-                    "不要只复制 EXE，也不要使用 GitHub 上的 “Source code” 源码压缩包。\n" +
+                    "请保留压缩包内的目录结构，不要只复制 EXE。\n" +
                     "请保留旧目录及其数据。\n\n" +
                     "当前目录：" + _root + "\n" +
                     "日志：" + Path.Combine(_root, "state", "launcher.log"),
@@ -405,8 +403,6 @@ namespace ResourceMapLauncher
             return true;
         }
 
-        private void HotkeyButton_Click(object sender, RoutedEventArgs e) => OpenHotkeySettings();
-
         private void OpenHotkeySettings()
         {
             var old = _hotkeySettings;
@@ -523,7 +519,7 @@ namespace ResourceMapLauncher
 
         private async Task OpenMapAsync()
         {
-            if ((await GetServicePidAsync()).HasValue) OpenUrl(BaseUrl + "/");
+            if ((await GetServicePidAsync()).HasValue) OpenLocalMap();
             else if (_serviceState == ServiceState.Running)
             {
                 PrimaryButton.IsEnabled = false;
@@ -587,13 +583,6 @@ namespace ResourceMapLauncher
             EnsureTrayIcon();
             _timer.Start();
             UpdateThemeButton();
-            ShowAnnouncement();
-        }
-
-        private void ShowAnnouncement()
-        {
-            var window = new AnnouncementWindow { Owner = this };
-            window.ShowDialog();
         }
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -818,11 +807,6 @@ namespace ResourceMapLauncher
 
         private void RetryGame_Click(object sender, RoutedEventArgs e) => UpdateGameStatus();
 
-        private void AnnouncementButton_Click(object sender, RoutedEventArgs e)
-        {
-            ShowAnnouncement();
-        }
-
         private void ToolboxButton_Click(object sender, RoutedEventArgs e) => OpenToolbox();
 
         private void OpenToolbox()
@@ -856,8 +840,7 @@ namespace ResourceMapLauncher
                 try { _settings.Activate(); } catch { }
                 return;
             }
-            var win = new SettingsWindow(ShowAnnouncement, () => OpenUrl(LauncherEdition.RepositoryUrl), OpenHotkeySettings,
-                OpenLogFile, () => _ = ExportDiagnosticsAsync());
+            var win = new SettingsWindow(OpenHotkeySettings, OpenLogFile, () => _ = ExportDiagnosticsAsync());
             _settings = win;
             try
             {
@@ -868,10 +851,6 @@ namespace ResourceMapLauncher
             win.Closed += (_, __) => { _settings = null; };
             win.Show();
         }
-
-        private void SourceButton_Click(object sender, RoutedEventArgs e) => OpenUrl(LauncherEdition.RepositoryUrl);
-
-        private void OpenLogButton_Click(object sender, RoutedEventArgs e) => OpenLogFile();
 
         private async Task ExportDiagnosticsAsync()
         {
@@ -917,15 +896,15 @@ namespace ResourceMapLauncher
             }
         }
 
-        private void OpenUrl(string url)
+        private void OpenLocalMap()
         {
             try
             {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(BaseUrl + "/") { UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                ShowError("无法打开链接：" + ex.Message);
+                ShowError("无法打开本地地图：" + ex.Message);
             }
         }
 
@@ -1106,7 +1085,7 @@ namespace ResourceMapLauncher
                 var psi = new ProcessStartInfo
                 {
                     FileName = Path.Combine(_root, "runtime", "python.exe"),
-                    Arguments = "-E -s -B -X utf8 snapshot_server.py 8791",
+                    Arguments = "-E -s -X utf8 snapshot_server.py 8791",
                     WorkingDirectory = _root,
                     UseShellExecute = false,
                     CreateNoWindow = true,
