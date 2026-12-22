@@ -1,6 +1,7 @@
 """Local map UI with external PSS snapshot capture (no injection)."""
 import json
 import os
+import math
 import ctypes
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import glob
 import field_audit
 import capture_diagnostics as diag
+from capture_feedback import EDITION, describe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "state")
@@ -26,21 +28,46 @@ QUALITY_CONFIG = os.path.join(STATE, "quality_by_config.json")
 PAGE = os.path.join(HERE, "snapshot_view.html")
 CONFIG = os.path.join(STATE, "config.json")
 
+PREFERENCES = os.path.join(STATE, "capture-preferences.json")
+
+
+def _load_interval():
+    try:
+        with open(PREFERENCES, encoding="utf-8-sig") as f:
+            value = float(json.load(f)["interval"])
+        if 5 <= value <= 3600:
+            return value
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        pass
+    return 10.0
+
+
+def _save_interval(interval):
+    # A preference is not consent to start another capture after a restart.
+    try:
+        tmp = PREFERENCES + ".tmp"
+        with open(tmp, "w", encoding="utf8") as f:
+            json.dump({"interval": interval}, f)
+        os.replace(tmp, PREFERENCES)
+    except OSError:
+        print("[auto] interval applies to this session only", flush=True)
+
+
 _busy = False
+_capture_started = 0.0
 _stopping = False
-_lock = threading.Lock()
+# All timer transitions and capture reservations share this short-lived lock.
+# A worker never holds the lock while it is running or waiting for a timer.
+_lock = threading.RLock()
 _last_ok = 0.0
-_last_error = ""
-_last_error_kind = ""
-_last_error_category = ""
-_last_error_code = None
+_published_terrain = None
+_last_failure = {}
+_error_id = 0
 _codex_busy = False
-_auto_lock = threading.Lock()
 _auto_on = False
-_auto_interval = 10.0
+_auto_interval = _load_interval()
 _auto_stop = None
 _auto_thread = None
-_auto_failures = 0
 _capture_requests = 0
 _capture_requests_by_trigger = {}
 _auto_captures = 0
@@ -129,7 +156,7 @@ def clear_all_caches():
     structural diagnostics (schema-audit.json, schema-types.json,
     capture-analysis.json), remove account/map capture caches, and restore
     terrain.json to its names-only baseline."""
-    global _last_ok, _last_error, _last_error_kind, _last_error_category, _last_error_code
+    global _last_ok, _last_failure, _published_terrain
     terrain_base = {}
     try:
         with open(TERRAIN, encoding="utf-8-sig") as f:
@@ -168,11 +195,10 @@ def clear_all_caches():
                 json.dump({}, f)
     except Exception:
         pass
-    _last_ok = 0.0
-    _last_error = ""
-    _last_error_kind = ""
-    _last_error_category = ""
-    _last_error_code = None
+    with _lock:
+        _last_ok = 0.0
+        _last_failure = {}
+        _published_terrain = None
 
 
 def read_theme():
@@ -227,6 +253,7 @@ class WorkerCaptureError(RuntimeError):
         self.returncode = returncode
         self.timeout = timeout
         self.worker_resources = worker_resources or {}
+        self.before = {}
 
     def worker_info(self):
         return {
@@ -250,9 +277,11 @@ def _tail_text(value, limit=8192):
     return text[-limit:] if len(text) > limit else text
 
 
-def _memory_context(include_processes=False):
+def _memory_context():
     try:
-        return diag.memory_snapshot(include_game=True, include_processes=include_processes)
+        # The support summary needs only system and local worker counters.
+        # Do not enumerate games or start a second tasklist for diagnostics.
+        return diag.memory_snapshot(include_game=False, include_processes=False)
     except Exception as exc:
         return {"error": f"{type(exc).__name__}: {exc}"}
 
@@ -290,6 +319,15 @@ def _kill_active_capture_worker():
         pass
 
 
+def _worker_environment():
+    # The portable NumPy runtime otherwise starts a BLAS pool for every short
+    # job. Only change our own child environment, never Windows or the game.
+    env = os.environ.copy()
+    for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        env[key] = "1"
+    return env
+
+
 def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manual"):
     """Run one PSS capture in a short-lived child process.
 
@@ -302,7 +340,7 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
     global _capture_proc
     fd, output = tempfile.mkstemp(prefix=f".capture-{mode}-", suffix=".json", dir=STATE)
     os.close(fd)
-    args = [sys.executable, "-X", "utf8", os.path.join(HERE, "capture_worker.py"),
+    args = [sys.executable, "-E", "-s", "-B", "-X", "utf8", os.path.join(HERE, "capture_worker.py"),
             mode, "--output", output]
     if refresh_terrain:
         args.append("--refresh-terrain")
@@ -321,7 +359,8 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
     try:
         try:
             proc = subprocess.Popen(
-                args, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                args, cwd=HERE, env=_worker_environment(),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace",
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             event["job_assigned"] = _assign_capture_job(proc)
@@ -370,9 +409,11 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
                 raise failure
             if returncode != 0 or data is None:
                 tail = (stderr + "\n" + stdout).strip()
+                info = diag.classify_error(RuntimeError(tail))
                 failure = WorkerCaptureError(
                     "capture worker failed: " + (tail[-2000:] or f"exit {returncode}"),
-                    mode=mode, stdout=stdout, stderr=stderr, returncode=returncode)
+                    mode=mode, code=info["code"], category=info["category"],
+                    legacy_kind=info["legacy_kind"], stdout=stdout, stderr=stderr, returncode=returncode)
                 raise failure
             event["ok"] = True
             # Surface the PSS clone reaper line in launcher.log as well as the
@@ -414,6 +455,7 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
         if failure is None:
             event.update(ok=bool(event.get("ok")), stdout=stdout, stderr=stderr)
         else:
+            failure.before = before
             event.update(
                 ok=False, code=failure.code, category=failure.category,
                 error_kind=failure.legacy_kind, error=str(failure),
@@ -424,10 +466,11 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
                 extra={"mode": mode, "trigger": trigger, "worker": failure.worker_info(),
                        "before": before, "after": event.get("after")})
         diag.append_jsonl(os.path.join(STATE, "capture-resources.jsonl"), event)
-        try:
-            os.remove(output)
-        except OSError:
-            pass
+        for path in (output, output + ".tmp"):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def codex_capture_now():
@@ -454,12 +497,15 @@ def codex_capture_now():
             _record_capture_failure("codex", f"{type(exc).__name__}: {exc}",
                                     info.get("legacy_kind", "other"), info.get("code"),
                                     info.get("category"))
-        print(f"[codex] failed error={type(exc).__name__}: {exc}", flush=True)
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
-                "error_kind": info.get("legacy_kind", "other"),
-                "error_code": info.get("code"), "error_category": info.get("category")}
+        issue = describe(exc, info, stage="codex", trigger="codex",
+                         before=getattr(exc, "before", None),
+                         failure=getattr(exc, "worker_resources", None))
+        if issue["pause_auto"]:
+            set_auto(False)
+        return {"ok": False, **issue}
     finally:
-        _codex_busy = False
+        with _lock:
+            _codex_busy = False
 
 
 def clear_codex_cache():
@@ -469,40 +515,55 @@ def clear_codex_cache():
             return {"ok": False, "error": "service_stopping"}
         if _busy or _codex_busy:
             return {"ok": False, "error": "capture_in_progress"}
-        for name in ("star_map.json", "star_map_owner.json", "codex_objects.json"):
-            try:
-                os.remove(os.path.join(STATE, name))
-            except OSError:
-                pass
-        for path in glob.glob(os.path.join(STATE, "star_map_*.json")):
+        paths = set(glob.glob(os.path.join(STATE, "star_map_*.json")))
+        paths.add(os.path.join(STATE, "codex_objects.json"))
+        for path in paths:
             try:
                 os.remove(path)
-            except OSError:
+            except FileNotFoundError:
                 pass
+            except OSError:
+                return {"ok": False, "error": "cache_clear_failed"}
+        try:
+            with open(STARS + ".tmp", "w", encoding="utf8") as f:
+                f.write("{}")
+            os.replace(STARS + ".tmp", STARS)
+        except OSError:
+            return {"ok": False, "error": "cache_clear_failed"}
     return {"ok": True, "cleared": True, "kind": "codex"}
 
 
+def _capture_status():
+    return {
+        "ok": True, "edition": EDITION, "server_pid": os.getpid(),
+        "capturing": _busy, "last_capture": _last_ok or None,
+        "last_error": _last_failure.get("error"),
+        "last_error_summary": _last_failure.get("error_summary"),
+        "last_error_id": _last_failure.get("error_id", 0),
+        "last_error_trigger": _last_failure.get("trigger"),
+        "last_error_kind": _last_failure.get("error_kind"),
+        "last_error_category": _last_failure.get("error_category"),
+        "last_error_code": _last_failure.get("error_code"),
+    }
+
+
 def status():
-    return {"ok": True, "monitoring": os.path.exists(LIVE),
-            "capturing": _busy, "last_capture": _last_ok or None,
-            "last_error": _last_error or None,
-            "last_error_kind": _last_error_kind or None,
-            "last_error_category": _last_error_category or None,
-            "last_error_code": _last_error_code,
-            "uid_configured": bool(get_player_uid()),
-            "auto_on": bool(_auto_on), "auto_interval": float(_auto_interval),
-            "capture_requests": int(_capture_requests),
-            "capture_requests_by_trigger": dict(_capture_requests_by_trigger),
-            "auto_captures": int(_auto_captures)}
+    with _lock:
+        return {**_capture_status(), "monitoring": bool(_last_ok and not _stopping),
+                "uid_configured": bool(get_player_uid()),
+                "auto_on": _auto_on, "auto_interval": _auto_interval,
+                "capture_requests": _capture_requests,
+                "capture_requests_by_trigger": dict(_capture_requests_by_trigger),
+                "auto_captures": _auto_captures}
 
 
 def auto_status():
-    return {"ok": True, "on": bool(_auto_on), "interval": float(_auto_interval),
-            "capturing": bool(_busy), "last_capture": _last_ok or None,
-            "last_error": _last_error or None,
-            "last_error_kind": _last_error_kind or None,
-            "last_error_category": _last_error_category or None,
-            "last_error_code": _last_error_code}
+    with _lock:
+        now = time.monotonic()
+        deadline, duration, phase = getattr(_auto_stop, "map_timer", (now, 0, "ready"))
+        return {**_capture_status(), "on": _auto_on, "interval": _auto_interval,
+                "phase": phase, "remaining": max(0, deadline - now),
+                "duration": duration, "elapsed": max(0, now - _capture_started) if _busy else 0}
 
 
 def _game_started_recently(seconds=30.0):
@@ -526,90 +587,86 @@ def _game_started_recently(seconds=30.0):
         return False
 
 
-_auto_grace_logged_pid = None
+def _wait_for_interval(stop, delay, phase):
+    stop.map_timer = (time.monotonic() + delay, delay, phase)
+    return stop.wait(delay)
 
 
-def _auto_loop(stop):
-    global _auto_failures, _auto_captures
-    while not stop.is_set() and _auto_on:
-        if _stopping:
-            break
-        delay = max(1.0, float(_auto_interval or 10.0))
+def _auto_loop(stop, initial_delay=0):
+    # Changing the interval while running must not create another immediate
+    # snapshot. A stopped generation cannot re-arm the new session.
+    if initial_delay and _wait_for_interval(stop, initial_delay, "wait"):
+        return
+    failures = 0
+    while not stop.is_set():
         try:
-            # Do not snapshot a game that is still loading right after launch.
             if _game_started_recently(30.0):
-                global _auto_grace_logged_pid
-                try:
-                    from game_process import find_game_process
-                    _gpid = find_game_process().get("pid")
-                except Exception:
-                    _gpid = None
-                if _gpid != _auto_grace_logged_pid:
-                    _auto_grace_logged_pid = _gpid
-                    print("[auto] game startup grace; waiting before first capture", flush=True)
+                stop.map_timer = (0, 0, "startup")
                 if stop.wait(1.0):
-                    break
+                    return
                 continue
-            _auto_captures += 1
-            result = capture_now(refresh_terrain=False, trigger="auto")
-            if result.get("ok"):
-                _auto_failures = 0
+            result = capture_now(trigger="auto", session=stop)
+            if stop.is_set():
+                return
+            if result.get("ok") or result.get("error") == "capture_in_progress":
+                failures = 0
             else:
-                _auto_failures = min(4, _auto_failures + 1)
-                # Repeated PSS failures (especially 1450/1455) must back off
-                # instead of creating a new snapshot every interval and
-                # worsening memory pressure.
-                delay = min(300.0, delay * (2 ** _auto_failures))
-                print(f"[auto] backoff failures={_auto_failures} delay={delay:g}s", flush=True)
-                if result.get("error_kind") == "commit_limit":
-                    # PSS clone needs a full game-process commit copy. Once
-                    # Windows rejects it for 1450/1455, retrying every 10s
-                    # only makes pressure worse; pause the auto session and
-                    # let the user free memory/pagefile and re-enable it.
-                    print("[auto] commit limit; pausing auto capture", flush=True)
-                    set_auto(False)
-                    break
+                failures = min(4, failures + 1)
         except Exception as exc:
-            _auto_failures = min(4, _auto_failures + 1)
-            delay = min(300.0, delay * (2 ** _auto_failures))
-            print("[auto] capture error", type(exc).__name__, exc, flush=True)
-        if stop.wait(delay):
-            break
+            failures = min(4, failures + 1)
+            print("[auto] capture error", type(exc).__name__, flush=True)
+        delay = _auto_interval
+        if failures:
+            delay = max(delay, min(300.0, delay * (2 ** failures)))
+        if _wait_for_interval(stop, delay, "retry" if failures else "wait"):
+            return
 
 
 def set_auto(on, interval=None, immediate=True):
-    """Toggle server-owned intermittent PSS capture.
-
-    The browser and the launcher hotkey are both clients of this state, so the
-    hotkey still works when the map page is not open and the page can reflect a
-    hotkey toggle via polling.
-    """
-    global _auto_on, _auto_interval, _auto_stop, _auto_thread, _auto_failures
-    with _auto_lock:
+    """Configure one timer shared by the map and launcher hotkey."""
+    global _auto_on, _auto_interval, _auto_stop, _auto_thread
+    with _lock:
+        if on and _stopping:
+            return {"ok": False, "error": "service_stopping"}
+        previous = _auto_interval
         if interval is not None:
             try:
-                _auto_interval = max(5.0, min(3600.0, float(interval)))
-            except Exception:
-                pass
+                seconds = float(interval)
+                if isinstance(interval, bool) or not math.isfinite(seconds):
+                    raise ValueError()
+            except (TypeError, ValueError, OverflowError):
+                return {"ok": False, "error": "invalid_interval"}
+            _auto_interval = max(5.0, min(3600.0, seconds))
+            if _auto_interval != previous:
+                _save_interval(_auto_interval)
+        if _auto_on == bool(on) and previous == _auto_interval:
+            return auto_status()
+        defer = _auto_on or _busy or _codex_busy or not immediate
         if _auto_stop is not None:
             _auto_stop.set()
         _auto_stop = None
         _auto_thread = None
         _auto_on = bool(on)
-        _auto_failures = 0
-        if not _auto_on:
-            return auto_status()
-        stop = threading.Event()
-        _auto_stop = stop
-        t = threading.Thread(target=_auto_loop, args=(stop,), daemon=True)
-        _auto_thread = t
-        t.start()
+        if _auto_on:
+            stop = threading.Event()
+            _auto_stop = stop
+            delay = _auto_interval if defer else 0
+            if delay:
+                stop.map_timer = (time.monotonic() + delay, delay, "wait")
+            try:
+                _auto_thread = threading.Thread(target=_auto_loop, args=(stop, delay), daemon=True)
+                _auto_thread.start()
+            except (RuntimeError, MemoryError, OSError):
+                stop.set()
+                _auto_thread = _auto_stop = None
+                _auto_on = False
+                return {"ok": False, "error": "timer_unavailable"}
         return auto_status()
 
 
 def _capture_failure_context():
     """Best-effort system/process counters for 1450/1455 diagnosis."""
-    out = _memory_context(include_processes=True)
+    out = _memory_context()
     # Keep the old top-level keys for compatibility with older diagnostics.
     system = out.get("system") or {}
     for key in ("physical_total", "physical_avail", "commit_limit", "commit_avail",
@@ -637,14 +694,42 @@ def _record_capture_failure(stage, error, kind, code=None, category=None, extra=
         pass
 
 
-def capture_now(refresh_terrain=False, trigger="manual"):
-    global _busy, _last_ok, _last_error, _last_error_kind
-    global _last_error_category, _last_error_code
+def _prepare_terrain(candidate):
+    """Keep one verified, immutable view while the worker rebuilds disk files."""
+    ident = candidate["identity"]
+    map_id = "%s|%s" % (ident.get("core", ""), ident.get("player_guid", ""))
+    fingerprint = candidate["hash"]
+    prior = _published_terrain
+    if prior and prior[0] == map_id and not candidate["ready"]:
+        return prior
+    if not candidate["ready"]:
+        raise RuntimeError("snapshot produced no state: missing terrain")
+    stat = os.stat(TERRAIN)
+    key = (fingerprint, stat.st_mtime_ns, stat.st_size)
+    if prior and prior[:2] == (map_id, key):
+        return prior
+    with open(TERRAIN, encoding="utf-8-sig") as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or not data.get("terrain_id"):
+        raise RuntimeError("snapshot produced no state: incomplete terrain")
+    data["map_id"] = map_id
+    return map_id, key, json.dumps(data, ensure_ascii=False, separators=(",", ":"),
+                                   allow_nan=False).encode("utf8")
+
+
+def capture_now(refresh_terrain=False, trigger="manual", session=None):
+    global _busy, _capture_started, _last_ok, _last_failure, _error_id, _auto_captures
+    global _published_terrain
     with _lock:
         if _stopping:
             return {"ok": False, "error": "service_stopping"}
+        if session is not None and (session is not _auto_stop or session.is_set()):
+            return {"ok": False, "error": "cancelled"}
         if _busy or _codex_busy:
             return {"ok": False, "error": "capture_in_progress"}
+        if session is not None:
+            _auto_captures += 1
+        _capture_started = time.monotonic()
         _busy = True
     started = time.monotonic()
     try:
@@ -652,27 +737,28 @@ def capture_now(refresh_terrain=False, trigger="manual"):
         print(f"[capture] begin refresh_terrain={bool(refresh_terrain)}", flush=True)
         # Each PSS snapshot lives in a one-shot capture_worker.py child.
         st = _run_capture_worker("map", refresh_terrain=refresh_terrain, trigger=trigger)
+        candidate = st.pop("_map_terrain")
         # Runs after the PSS snapshot is released. Each capture validates every
         # entity; the first capture (or a changed global-metadata.dat) also
         # performs a full metadata/type audit and writes state/schema-audit.json.
         stage = 'audit'
         st, _analysis = field_audit.audit_capture(st)
+        terrain = _prepare_terrain(candidate)
         print(f"[capture] ok entities={(st.get('capture_analysis') or {}).get('entity_count')} "
               f"dropped={(st.get('capture_analysis') or {}).get('dropped')} "
               f"schema_ok={(st.get('capture_analysis') or {}).get('schema_ok')}", flush=True)
-        try:
-            live_tmp = LIVE + ".tmp"
-            with open(live_tmp, "w", encoding="utf8") as f:
-                json.dump(st, f, ensure_ascii=False, separators=(",", ":"),
-                          allow_nan=False)
+        stage = "save"
+        live_tmp = LIVE + ".tmp"
+        with open(live_tmp, "w", encoding="utf8") as f:
+            json.dump(st, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        with _lock:
+            if _stopping:
+                os.remove(live_tmp)
+                return {"ok": False, "error": "service_stopping"}
             os.replace(live_tmp, LIVE)
-        except Exception:
-            pass
-        _last_ok = time.time()
-        _last_error = ""
-        _last_error_kind = ""
-        _last_error_category = ""
-        _last_error_code = None
+            _published_terrain = terrain
+            _last_ok = time.time()
+            _last_failure = {}
         diag.append_jsonl(os.path.join(STATE, "capture-resources.jsonl"), {
             "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "event": "capture_success", "mode": "map", "trigger": trigger,
@@ -684,31 +770,28 @@ def capture_now(refresh_terrain=False, trigger="manual"):
         })
         # Return the complete captured state: the page applies it directly and
         # no longer polls /api/live for new frames.
-        return {"ok": True, "state": st}
-    except Exception as e:
-        info = _error_info(e)
-        _last_error = f"{type(e).__name__}: {e}"
-        _last_error_kind = info.get("legacy_kind", "other")
-        _last_error_category = info.get("category", "other")
-        _last_error_code = info.get("code")
-        if _last_error_category == "commit_limit":
-            _last_error += "（系统提交额度不足；请检查任务管理器的已提交 X/Y、页面文件和磁盘空间。）"
-        elif _last_error_category == "system_resources":
-            _last_error += "（Windows 系统资源不足，可能涉及提交内存或内核资源；不能仅凭 1450 判为页面文件不足。）"
-        elif _last_error_category == "permission":
-            _last_error += "（若游戏以管理员身份运行，请同样以管理员身份启动本软件）"
-        elif _last_error_category == "process_memory":
-            _last_error += "（抓取进程内存分配失败；本次结果未替换上次成功数据。）"
-        if not isinstance(e, WorkerCaptureError):
-            _record_capture_failure(stage, _last_error, _last_error_kind,
-                                    code=_last_error_code, category=_last_error_category,
+        return {"ok": True, "state": st, "last_capture": _last_ok}
+    except Exception as exc:
+        info = _error_info(exc)
+        issue = describe(exc, info, stage=stage, trigger=trigger,
+                         before=getattr(exc, "before", None),
+                         failure=getattr(exc, "worker_resources", None))
+        if not isinstance(exc, WorkerCaptureError):
+            _record_capture_failure(stage, str(exc), issue["error_kind"],
+                                    code=issue["error_code"], category=issue["error_category"],
                                     extra={"mode": "map", "trigger": trigger})
-        print(f"[capture] failed stage={stage} code={_last_error_code} "
-              f"category={_last_error_category} error={_last_error}", flush=True)
-        return {"ok": False, "error": _last_error, "error_kind": _last_error_kind,
-                "error_code": _last_error_code, "error_category": _last_error_category}
+        with _lock:
+            # A late failure may pause an interval change on the same capture,
+            # but never restart a timer that the user has already stopped.
+            if issue["pause_auto"] and _auto_on:
+                set_auto(False)
+                issue["error_summary"] += "\n持续抓取已暂停。"
+            _error_id += 1
+            _last_failure = {**issue, "error_id": _error_id, "trigger": trigger}
+            return {"ok": False, **_last_failure}
     finally:
-        _busy = False
+        with _lock:
+            _busy = False
 
 
 class QuietHTTPServer(ThreadingHTTPServer):
@@ -756,25 +839,28 @@ class Handler(BaseHTTPRequestHandler):
             return
 
     def _terrain(self):
-        """Serve terrain metadata with a stable world identity.
+        # The disk files are a working cache. Until the matching live frame
+        # passes audit, every tab must get the previous map.
+        with _lock:
+            current = _published_terrain if not _stopping else None
+        if current:
+            self._send(200, current[2], "application/json; charset=utf-8")
+        else:
+            self._json(404, {"ok": False, "error": "not_found"})
 
-        terrain_id changes whenever the terrain content changes; the page must
-        not refit the camera for those edits. Only a real map/world switch may
-        reset the camera, so expose terrain_identity (core + player GUID).
-        """
-        try:
-            with open(TERRAIN, encoding="utf8") as f:
-                data = json.load(f)
+    def _live(self):
+        with _lock:
             try:
-                with open(TERRAIN_IDENTITY, encoding="utf8") as f:
-                    ident = json.load(f)
-                data["map_id"] = "%s|%s" % (ident.get("core", ""), ident.get("player_guid", ""))
-            except (OSError, ValueError, TypeError):
-                pass
-            body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf8")
-            self._send(200, body, "application/json; charset=utf-8")
-        except (OSError, ValueError, TypeError):
-            self._file(TERRAIN, "application/json; charset=utf-8")
+                if not _last_ok or _stopping:
+                    raise FileNotFoundError()
+                with open(LIVE, "rb") as f:
+                    data = f.read()
+            except OSError:
+                data = None
+        if data is None:
+            self._json(404, {"ok": False, "error": "not_found"})
+        else:
+            self._send(200, data, "application/json; charset=utf-8")
 
     def _allowed_hosts(self):
         port = int(self.server.server_address[1])
@@ -812,7 +898,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, auto_status())
                 return
             if path == "/api/live":
-                self._file(LIVE, "application/json; charset=utf-8")
+                self._live()
                 return
             if path == "/api/terrain":
                 self._terrain()
@@ -880,6 +966,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._local_write_ok():
                 self._json(403, {"ok": False, "error": "forbidden"})
                 return
+            owner = self.headers.get("X-PetitPlanet-Server-Pid")
+            if owner is not None and owner != str(os.getpid()):
+                self._json(409, {"ok": False, "error": "service_changed"})
+                return
             if path == "/api/snapshot/capture":
                 from urllib.parse import urlparse, parse_qs
                 global _capture_requests
@@ -892,7 +982,7 @@ class Handler(BaseHTTPRequestHandler):
                     _capture_requests += 1
                     _capture_requests_by_trigger[trigger] = _capture_requests_by_trigger.get(trigger, 0) + 1
                 r = capture_now(refresh_terrain=refresh, trigger=trigger)
-                self._json(200 if r.get("ok") else 500, r)
+                self._json(200 if r.get("ok") else 409 if r.get("error") == "capture_in_progress" else 500, r)
                 return
             if path == "/api/theme":
                 n = int(self.headers.get("Content-Length") or 0)
@@ -902,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     self._json(400, {"ok": False, "error": "bad_json"})
                     return
-                if not write_theme(body.get("theme")):
+                if not isinstance(body, dict) or not write_theme(body.get("theme")):
                     self._json(400, {"ok": False, "error": "invalid_theme"})
                     return
                 self._json(200, {"ok": True, "theme": body.get("theme")})
@@ -921,9 +1011,16 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     self._json(400, {"ok": False, "error": "bad_json"})
                     return
-                interval = body.get("interval")
-                result = set_auto(bool(body.get("on")), interval=interval)
-                self._json(200, result)
+                if isinstance(body, dict) and type(body.get("on")) is bool:
+                    result = set_auto(body["on"], interval=body.get("interval"))
+                elif isinstance(body, dict) and set(body) == {"interval"} and body["interval"] is not None:
+                    # Another tab, a hotkey or a resource error may have just
+                    # stopped the timer. Editing seconds never opts back in.
+                    with _lock:
+                        result = set_auto(_auto_on, interval=body["interval"], immediate=False)
+                else:
+                    result = {"ok": False, "error": "invalid_auto_setting"}
+                self._json(200 if result["ok"] else 400, result)
                 return
             if path == "/api/shutdown":
                 # Local-only stop control. The custom header prevents a random
@@ -934,20 +1031,28 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(403, {"ok": False, "error": "forbidden"})
                     return
                 global _stopping
-                _stopping = True
-                set_auto(False)
-                deadline = time.time() + 12
-                while _busy and time.time() < deadline:
-                    time.sleep(0.1)
-                if _busy:
-                    _kill_active_capture_worker()
-                    for _ in range(20):
-                        if not _busy:
-                            break
+                with _lock:
+                    already_stopping = _stopping
+                    _stopping = True
+                    set_auto(False)
+                if already_stopping:
+                    self._json(202, {"ok": True, "stopping": True})
+                    return
+                try:
+                    deadline = time.monotonic() + 12
+                    while (_busy or _codex_busy) and time.monotonic() < deadline:
                         time.sleep(0.1)
-                clear_all_caches()
-                self._json(200, {"ok": True, "stopping": True, "cache_cleared": True})
-                threading.Timer(0.35, lambda: os._exit(0)).start()
+                    if _busy or _codex_busy:
+                        _kill_active_capture_worker()
+                        for _ in range(20):
+                            if not (_busy or _codex_busy):
+                                break
+                            time.sleep(0.1)
+                    clear_all_caches()
+                    self._json(200, {"ok": True, "stopping": True})
+                finally:
+                    # The browser may close its tab before the reply arrives.
+                    threading.Timer(0.35, lambda: os._exit(0)).start()
                 return
             if path == "/api/config/player_uid":
                 n = int(self.headers.get("Content-Length") or 0)
@@ -977,6 +1082,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8791
+    os.makedirs(STATE, exist_ok=True)
     server = QuietHTTPServer(("127.0.0.1", port), Handler)
     _cleanup_stale_state_files()
     print(f"PetitPlanet snapshot map: http://127.0.0.1:{port}/", flush=True)

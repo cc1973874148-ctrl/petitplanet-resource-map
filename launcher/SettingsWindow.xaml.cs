@@ -8,17 +8,17 @@ namespace ResourceMapLauncher
     public partial class SettingsWindow : Window
     {
         private readonly Action _showAnnouncement;
-        private readonly Action _checkUpdate;
+        private readonly Action _openRepository;
         private readonly Action _showHotkeys;
         private readonly Action _openLog;
         private readonly Action _exportDiagnostics;
 
-        public SettingsWindow(Action showAnnouncement, Action checkUpdate, Action showHotkeys, Action openLog, Action exportDiagnostics)
+        public SettingsWindow(Action showAnnouncement, Action openRepository, Action showHotkeys, Action openLog, Action exportDiagnostics)
         {
             InitializeComponent();
             WindowFrame.AddRoundedFrame(this, Root, "E_DCC9A7");
             _showAnnouncement = showAnnouncement;
-            _checkUpdate = checkUpdate;
+            _openRepository = openRepository;
             _showHotkeys = showHotkeys;
             _openLog = openLog;
             _exportDiagnostics = exportDiagnostics;
@@ -43,7 +43,7 @@ namespace ResourceMapLauncher
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
         private void Announcement_Click(object sender, RoutedEventArgs e) => _showAnnouncement?.Invoke();
-        private void Update_Click(object sender, RoutedEventArgs e) => _checkUpdate?.Invoke();
+        private void Repository_Click(object sender, RoutedEventArgs e) => _openRepository?.Invoke();
         private void Hotkey_Click(object sender, RoutedEventArgs e) => _showHotkeys?.Invoke();
         private void Log_Click(object sender, RoutedEventArgs e) => _openLog?.Invoke();
         private void Diagnostics_Click(object sender, RoutedEventArgs e) => _exportDiagnostics?.Invoke();

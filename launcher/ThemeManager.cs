@@ -15,19 +15,17 @@ namespace ResourceMapLauncher
     public static partial class ThemeManager
     {
         private static readonly object Gate = new object();
-        private static string? _root;
         private static ResourceDictionary? _themeDictionary;
 
         public static bool IsDark { get; private set; }
         public static event Action? ThemeChanged;
 
-        public static string ThemeFilePath => Path.Combine(_root ?? FindRoot(), "state", "theme.json");
+        public static string ThemeFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "state", "theme.json");
 
         public static void Initialize()
         {
             lock (Gate)
             {
-                _root = FindRoot();
                 var saved = ReadThemeFile();
                 IsDark = saved == "dark";
                 var dict = BuildDictionary();
@@ -115,24 +113,6 @@ namespace ResourceMapLauncher
                 File.Move(tmp, path);
             }
             catch { }
-        }
-
-        private static string FindRoot()
-        {
-            var env = Environment.GetEnvironmentVariable("PP_ROOT");
-            if (!string.IsNullOrWhiteSpace(env) && File.Exists(Path.Combine(env, "snapshot_server.py")))
-                return Path.GetFullPath(env);
-
-            var dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            for (var i = 0; i < 5 && !string.IsNullOrEmpty(dir); i++)
-            {
-                if (File.Exists(Path.Combine(dir, "snapshot_server.py")))
-                    return dir;
-                var parent = Directory.GetParent(dir);
-                if (parent == null) break;
-                dir = parent.FullName;
-            }
-            return AppDomain.CurrentDomain.BaseDirectory;
         }
 
         private static ResourceDictionary BuildDictionary()

@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -10,13 +10,15 @@ namespace ResourceMapLauncher
     {
         private readonly string _root;
         private readonly Action _openSettings;
+        private readonly Func<Task<int?>> _getServicePid;
 
-        public ToolboxWindow(string root, Action openSettings)
+        public ToolboxWindow(string root, Action openSettings, Func<Task<int?>> getServicePid)
         {
             InitializeComponent();
             WindowFrame.AddRoundedFrame(this, Root, "E_DCC9A7");
             _root = root;
             _openSettings = openSettings;
+            _getServicePid = getServicePid;
         }
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -42,7 +44,7 @@ namespace ResourceMapLauncher
 
         private void Codex_Click(object sender, RoutedEventArgs e)
         {
-            var win = new CodexWindow(_root);
+            var win = new CodexWindow(_root, _getServicePid);
             try { win.Owner = this; } catch { }
             win.Show();
         }
@@ -52,27 +54,6 @@ namespace ResourceMapLauncher
             var win = new RecipeWindow(_root);
             try { win.Owner = this; } catch { }
             win.Show();
-        }
-
-        private void Xingguang_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo("https://xbgd.sanha2333.cn/") { UseShellExecute = true });
-            }
-            catch { }
-        }
-
-        private void AutoFish_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo("https://github.com/xiaoyangcheng84-svg/petit-planet-autofish") { UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("打开 GitHub 页面失败：\n" + ex.Message, "自动钓鱼", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
         }
     }
 }

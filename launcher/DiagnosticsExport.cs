@@ -115,13 +115,12 @@ namespace ResourceMapLauncher
             void W(string line = "") => sb.AppendLine(line);
 
             W("============================================================");
-            W(" 星布谷地资源地图 · 完整运行日志");
+            W(" 星布谷地资源地图 · A770 维护版 · 本地运行日志");
             W(" PetitPlanet Resource Map - Diagnostic Report");
             W("============================================================");
             W($"生成时间: {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}");
-            W($"程序目录: {root}");
             W("说明: 本报告包含系统环境、运行状态、地图/实体统计、抓取历史和原始日志。");
-            W("      可能包含玩家昵称、UID、机器名等隐私信息，请只发送给制作组。");
+            W("      日志可能包含路径、玩家昵称和 UID，请勿公开分享。反馈抓取失败时优先复制错误摘要。");
             W();
 
             // ---------- environment ----------
@@ -131,7 +130,6 @@ namespace ResourceMapLauncher
                 W($"操作系统: {Environment.OSVersion.VersionString}（{(Environment.Is64BitOperatingSystem ? "64 位" : "32 位")}）");
                 W($"CPU 逻辑核心: {Environment.ProcessorCount}");
                 W($"CLR: {Environment.Version}");
-                W($"机器名/用户名: {Environment.MachineName} / {Environment.UserName}");
                 try
                 {
                     using var id = WindowsIdentity.GetCurrent();
@@ -157,17 +155,16 @@ namespace ResourceMapLauncher
                 {
                     try
                     {
-                        string path = "";
-                        try { path = g.MainModule?.FileName ?? ""; } catch { }
                         string start = "";
                         try { start = g.StartTime.ToString("yyyy-MM-dd HH:mm:ss"); } catch { }
                         int threads = -1;
                         try { threads = g.Threads.Count; } catch { }
                         string title = "";
                         try { title = g.MainWindowTitle ?? ""; } catch { }
-                        W($"游戏进程: PID {g.Id}，线程数 {threads}，工作集 {FormatBytes(g.WorkingSet64)}，私有内存 {FormatBytes(g.PrivateMemorySize64)}，主窗口 {(string.IsNullOrEmpty(title) ? "无" : "有")}，启动 {start}，路径 {path}");
+                        W($"游戏进程: PID {g.Id}，线程数 {threads}，工作集 {FormatBytes(g.WorkingSet64)}，私有内存 {FormatBytes(g.PrivateMemorySize64)}，主窗口 {(string.IsNullOrEmpty(title) ? "无" : "有")}，启动 {start}");
                     }
                     catch (Exception ex) { W($"游戏进程: PID {g.Id}（读取失败: {ex.Message}）"); }
+                    finally { g.Dispose(); }
                 }
                 try
                 {
@@ -188,7 +185,7 @@ namespace ResourceMapLauncher
                 W($"监控线程: {(status.TryGetValue("monitoring", out var mv) && Convert.ToBoolean(mv) ? "运行中" : "未运行")}");
                 W($"正在抓取: {(status.TryGetValue("capturing", out var cv) && Convert.ToBoolean(cv) ? "是" : "否")}");
                 W($"最近成功抓取: {FormatEpoch(status.TryGetValue("last_capture", out var lv) ? lv : null)}");
-                W($"最近抓取错误: {Str(status, "last_error")}");
+                W($"最近抓取错误: {Str(status, "last_error_summary")}");
                 W($"持续抓取: {(status.TryGetValue("auto_on", out var av) && Convert.ToBoolean(av) ? "开启" : "关闭")}，间隔 {Str(status, "auto_interval")} 秒");
                 W($"抓取请求总次数: {Long(status, "capture_requests")}（手动/快捷键页面请求）");
                 var by = Obj(status.TryGetValue("capture_requests_by_trigger", out var bv) ? bv : null);
@@ -229,12 +226,6 @@ namespace ResourceMapLauncher
                 W($"frame: {Long(live, "frame")}，pid: {Long(live, "pid")}");
                 var summ = Obj(live.TryGetValue("summary", out var sv) ? sv : null);
                 W("summary: " + (summ == null ? "无" : string.Join("，", summ.Select(kv => kv.Key + "=" + (kv.Value?.ToString() ?? "")))));
-                var player = Obj(live.TryGetValue("player", out var pv) ? pv : null);
-                if (player != null)
-                {
-                    W($"玩家: {Str(player, "nickname")}，uid={Str(player, "uid")}，guid={Str(player, "guid")}");
-                    if (player.TryGetValue("grid_xy", out var gv)) W("  坐标 grid_xy: " + (gv?.ToString() ?? ""));
-                }
                 var players = Obj(live.TryGetValue("players", out var plv) ? plv : null);
                 W($"附近玩家记录数: {players?.Count ?? 0}");
                 var ents = Arr(live.TryGetValue("entities", out var ev) ? ev : null);
@@ -266,7 +257,7 @@ namespace ResourceMapLauncher
             // ---------- raw JSON/logs ----------
             W("===== 五、构造数据 / 抓取分析 =====");
             AppendTextFile(sb, Path.Combine(root, "state", "capture-resources.jsonl"), "capture-resources.jsonl（每次抓取前后的系统/游戏内存、错误码、worker 阶段与输出）", 4 * 1024 * 1024);
-            AppendTextFile(sb, Path.Combine(root, "state", "capture-failures.jsonl"), "capture-failures.jsonl（1450/1455 等抓取失败时的详细上下文）", 4 * 1024 * 1024);
+            AppendTextFile(sb, Path.Combine(root, "state", "capture-failures.jsonl"), "capture-failures.jsonl（抓取失败时的详细上下文）", 4 * 1024 * 1024);
             AppendTextFile(sb, Path.Combine(root, "state", "capture-analysis.json"), "capture-analysis.json", 2 * 1024 * 1024);
             AppendTextFile(sb, Path.Combine(root, "state", "schema-audit.json"), "schema-audit.json", 2 * 1024 * 1024);
             AppendTextFile(sb, terrainPath, "terrain.json（原始，可能包含名称表）", 2 * 1024 * 1024);
@@ -311,11 +302,9 @@ namespace ResourceMapLauncher
             // protects Desktop/Documents. The caller opens this folder.
             string outDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PetitPlanetResourceMap", "logs");
-            var overrideDir = Environment.GetEnvironmentVariable("PP_DIAG_OUT");
-            if (!string.IsNullOrWhiteSpace(overrideDir)) outDir = overrideDir;
+                "PetitPlanetResourceMap", "A770", "logs");
             Directory.CreateDirectory(outDir);
-            string outPath = Path.Combine(outDir, $"PetitPlanet-完整日志-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+            string outPath = Path.Combine(outDir, $"PetitPlanet-A770-本地日志-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
             File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(true));
             return outPath;
         }

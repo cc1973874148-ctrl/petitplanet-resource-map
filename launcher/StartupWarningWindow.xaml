@@ -92,9 +92,9 @@
             </StackPanel>
           </Border>
           <TextBlock Margin="2,12,2,0" FontSize="13" LineHeight="23" Foreground="{DynamicResource T_4A3521}" TextWrapping="Wrap"
-                     Text="该软件由第三方(非官方)制作，使用Windows系统级服务PSS快照进行克隆后读取克隆进程数据，可能违反游戏用户协议或触发反作弊机制，无法完全保证安全性与您的游戏账号权益，若您点击继续，则在服务启动时，视作您已完全理解您的行为可能会带来风险，且由您个人完全承担一切责任与后果。"/>
+                     Text="本工具使用 Windows PSS 快照读取游戏进程的克隆数据。此操作可能违反游戏用户协议或触发反作弊机制，存在账号受限或封禁风险。请自行评估风险，确认理解并愿意承担使用后果后再继续。"/>
           <TextBlock Margin="2,10,2,0" FontSize="13" LineHeight="23" Foreground="{DynamicResource T_4A3521}" TextWrapping="Wrap"
-                     Text="若您使用该工具来获取实际利益，则视作违反工具开源协议内的'禁止任何盈利及商用行为'，是您的个人行为，由您个人承担一切责任与后果。"/>
+                     Text="本工具免费提供，请遵守 PolyForm Noncommercial 1.0.0 许可证，禁止商业使用。"/>
           <Border Margin="2,12,2,0" CornerRadius="10" Background="{DynamicResource B_FFF8E8}" BorderBrush="{DynamicResource E_DDC8A5}" BorderThickness="1" Padding="10,8">
             <TextBlock x:Name="CountdownHint" Text="请阅读完整说明。继续启动将在 5 秒后可用。" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource T_8E5D25}" TextWrapping="Wrap"/>
           </Border>

@@ -78,7 +78,7 @@
       <StackPanel Grid.Row="1" Margin="26,20,26,10">
         <TextBlock Text="要最小化到系统托盘继续运行，还是直接关闭软件？" FontSize="13.5" FontWeight="Bold"
                    Foreground="{DynamicResource T_3F2E1C}" TextWrapping="Wrap"/>
-        <TextBlock Text="最小化到托盘后，本地地图服务会继续运行；可以双击托盘图标或右键选择“显示主窗口”恢复。"
+        <TextBlock Text="最小化到托盘后，双击托盘图标或右键选择“显示主界面”即可恢复。"
                    FontSize="11" Foreground="{DynamicResource T_7C6648}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <Border x:Name="ServiceNote" CornerRadius="11" Background="{DynamicResource B_FFF3ED}" BorderBrush="{DynamicResource E_EFC8B9}" BorderThickness="1" Padding="11,9" Margin="0,12,0,0">
           <TextBlock Text="本地地图服务正在运行。直接关闭会停止服务，浏览器里的地图页面将失效；最小化到托盘则保留服务。"

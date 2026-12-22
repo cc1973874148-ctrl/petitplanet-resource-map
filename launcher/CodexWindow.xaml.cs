@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,18 +19,20 @@ namespace ResourceMapLauncher
     public partial class CodexWindow : Window
     {
         private readonly string _root;
-        private readonly HttpClient _http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(180) };
+        private readonly HttpClient _http = LauncherEdition.CreateClient(180);
+        private readonly Func<Task<int?>> _getServicePid;
         private List<CodexItem> _items = new List<CodexItem>();
         private bool _initializing;
         private bool _capturing;
         private readonly DispatcherTimer _starsTimer;
         private DateTime _starsStamp = DateTime.MinValue;
 
-        public CodexWindow(string root)
+        public CodexWindow(string root, Func<Task<int?>> getServicePid)
         {
             InitializeComponent();
             WindowFrame.AddRoundedFrame(this, Root, "E_DCC9A7");
             _root = root;
+            _getServicePid = getServicePid;
             _initializing = true;
             CategoryBox.SelectedValue = "all";
             QualityBox.SelectedValue = "all";
@@ -42,7 +45,7 @@ namespace ResourceMapLauncher
             _starsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _starsTimer.Tick += (_, __) => RefreshStarsIfChanged();
             _starsTimer.Start();
-            Closed += (_, __) => { _starsTimer.Stop(); ThemeManager.ThemeChanged -= OnThemeChanged; };
+            Closed += (_, __) => { _starsTimer.Stop(); _http.Dispose(); ThemeManager.ThemeChanged -= OnThemeChanged; };
         }
 
         private void OnThemeChanged()
@@ -123,29 +126,35 @@ namespace ResourceMapLauncher
             _capturing = true;
             CaptureCodexButton.IsEnabled = false;
             CaptureCodexButton.Content = "抓取中…";
-            DataNotice.Text = "正在只抓取运行中游戏的图鉴数据…";
+            DataNotice.Text = "正在抓取图鉴数据…";
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:8791/api/codex/capture");
-                req.Headers.TryAddWithoutValidation("X-PetitPlanet-Action", "1");
+                var pid = await _getServicePid();
+                if (!IsLoaded) return;
+                if (!pid.HasValue)
+                {
+                    DataNotice.Text = "请先在本启动器中启动本地服务，待服务就绪后再试。";
+                    return;
+                }
+                using var req = LauncherEdition.Post("/api/codex/capture", pid.Value);
                 using var resp = await _http.SendAsync(req);
                 var text = await resp.Content.ReadAsStringAsync();
                 var result = ReadJsonText<CodexCaptureResponse>(text);
-                if (result == null || !result.ok)
+                if (!resp.IsSuccessStatusCode || result == null || !result.ok)
                 {
-                    var err = result?.error ?? $"HTTP {(int)resp.StatusCode}";
-                    if (err.Contains("capture_in_progress")) err = "地图正在抓取，请稍后再试";
-                    else if (err.Contains("WinError 5") || err.Contains("拒绝访问")) err = "读取游戏进程被拒绝，请以管理员身份运行";
-                    else if (err.Contains("1450") || err.Contains("1455") || err.Contains("PssCaptureSnapshot")) err = "系统资源/内存不足，请关闭占用内存的程序后重试";
-                    DataNotice.Text = "图鉴抓取失败：" + err;
+                    DataNotice.Text = result?.error == "capture_in_progress"
+                        ? "地图正在抓取，请稍后再试。"
+                        : !string.IsNullOrWhiteSpace(result?.error_summary)
+                            ? result!.error_summary
+                            : $"未能获取图鉴数据（HTTP {(int)resp.StatusCode}），请稍后重试。";
                     return;
                 }
                 LoadCodex();
-                DataNotice.Text = $"已只抓取图鉴数据：{result.configs} 条，{result.unlocked} 条已解锁";
+                DataNotice.Text = $"已抓取图鉴数据：{result.configs} 条，{result.unlocked} 条已解锁";
             }
             catch (Exception ex)
             {
-                DataNotice.Text = "图鉴抓取失败：无法连接本地服务（" + ex.Message + "）";
+                DataNotice.Text = "未能确认图鉴抓取结果（" + ex.Message + "）";
             }
             finally
             {
@@ -165,14 +174,20 @@ namespace ResourceMapLauncher
             ClearCodexCacheButton.IsEnabled = false;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:8791/api/codex/cache/clear");
-                req.Headers.TryAddWithoutValidation("X-PetitPlanet-Action", "1");
+                var pid = await _getServicePid();
+                if (!IsLoaded) return;
+                if (!pid.HasValue)
+                {
+                    DataNotice.Text = "请先在本启动器中启动本地服务，待服务就绪后再试。";
+                    return;
+                }
+                using var req = LauncherEdition.Post("/api/codex/cache/clear", pid.Value);
                 using var resp = await _http.SendAsync(req);
                 var text = await resp.Content.ReadAsStringAsync();
                 var result = ReadJsonText<CodexCaptureResponse>(text);
-                if (result == null || !result.ok)
+                if (!resp.IsSuccessStatusCode || result == null || !result.ok)
                 {
-                    DataNotice.Text = "清除图鉴缓存失败：" + (result?.error ?? $"HTTP {(int)resp.StatusCode}");
+                    DataNotice.Text = $"未能清除图鉴缓存（HTTP {(int)resp.StatusCode}），请稍后重试。";
                     return;
                 }
                 LoadCodex();
@@ -180,7 +195,7 @@ namespace ResourceMapLauncher
             }
             catch (Exception ex)
             {
-                DataNotice.Text = "清除图鉴缓存失败：无法连接本地服务（" + ex.Message + "）";
+                DataNotice.Text = "未能确认缓存清除结果（" + ex.Message + "）";
             }
             finally
             {
@@ -278,7 +293,7 @@ namespace ResourceMapLauncher
             var hasStarData = stars.Count > 0;
             DataNotice.Text = hasStarData
                 ? ""
-                : "尚未抓取图鉴数据，当前全部显示为未解锁；请先单次抓取，然后点击“刷新”。";
+                : "暂无图鉴进度，当前按未解锁显示。启动本地服务后可点击“抓取图鉴”。";
             BuildStats();
             ApplyFilters();
         }

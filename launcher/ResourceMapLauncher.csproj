@@ -11,13 +11,13 @@
     <RootNamespace>ResourceMapLauncher</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
-    <InformationalVersion>1.1.0</InformationalVersion>
-    <Product>星布谷地资源地图</Product>
-    <Company>PetitPlanet Resource Map contributors</Company>
-    <Description>星布谷地资源地图本地启动器</Description>
+    <Version>1.1.0.1</Version>
+    <AssemblyVersion>1.1.0.1</AssemblyVersion>
+    <FileVersion>1.1.0.1</FileVersion>
+    <InformationalVersion>1.1.0.1</InformationalVersion>
+    <Product>星布谷地资源地图 · A770 维护版</Product>
+    <Company>WeskNissenFOX and PetitPlanet Resource Map contributors</Company>
+    <Description>星布谷地资源地图 · A770 维护版（非官方）</Description>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <DebugType>none</DebugType>
@@ -29,12 +29,7 @@
     <Reference Include="System.Drawing" />
     <Resource Include="Assets\map_preview.png" />
     <Resource Include="Assets\app_icon.png" />
-    <Resource Include="Assets\xingguang.png" />
-    <Resource Include="Assets\autofish.png" />
-    <Resource Include="Assets\afdian.png" />
     <Resource Include="Assets\github.png" />
     <Reference Include="System.Net.Http" />
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
 </Project>

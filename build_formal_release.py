@@ -26,7 +26,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 CODE = [
     'snapshot_server.py', 'snapshot_collect.py', 'snapshot.py', 'capture_worker.py',
-    'capture_diagnostics.py', 'fish_shadow_info.py', 'live_collector.py',
+    'capture_diagnostics.py', 'capture_feedback.py', 'fish_shadow_info.py', 'live_collector.py',
     'runtime_reader.py', 'decode_metadata.py', 'game_process.py', 'game_profile.py',
     'entity_extract.py', 'codex_collector.py', 'world_ops.py',
     'build_terrain_height.py', 'field_audit.py',

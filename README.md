@@ -1,178 +1,74 @@
-# 星布谷地资源地图 · 快照版 v1.1.0
+# 星布谷地资源地图 · A770 维护版
 
-> **重要风险提示**
->
-> 本工具通过 Windows PSS 创建游戏进程的内存快照，并读取、解析其中的游戏内部数据，非纯视觉识别或模拟输入工具。
->
-> 虽然本工具不注入 DLL、不主动写入游戏内存、不修改游戏文件，但仍可能违反游戏用户协议或触发反作弊机制，存在账号封禁风险。目前无法保证使用安全性。
+**v1.1.0.1 · Windows x64 · 非官方个人维护**
 
-<div align="center">
+基于 [WeskNissenFOX 与原项目贡献者的 v1.1.0](https://github.com/WeskNissenFOX/petitplanet-resource-map/tree/ef00e4e8363f4d7c67f133a24aef70022ac54d0e) 继续维护。这里保留 Windows 启动器和完整地图网页，主分支为 `main`。A770 是版本名称，无需特定型号的显卡。
 
-[![Release](https://img.shields.io/github/v/release/WeskNissenFOX/petitplanet-resource-map?style=flat-square&label=Release)](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/latest)
-[![License](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-blue?style=flat-square)](https://github.com/WeskNissenFOX/petitplanet-resource-map/blob/main/LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/WeskNissenFOX/petitplanet-resource-map/total?style=flat-square&label=Downloads)](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases)
+> **使用风险**　工具使用 Windows PSS 创建游戏进程的快照并读取克隆数据。抓取可能造成游戏卡顿，也可能违反游戏用户协议、触发反作弊或导致账号受限。请在决定是否启动服务前阅读风险说明。没有任何账号安全保证。
 
-</div>
+## 已有 Windows 便携包
 
-一个本地运行的星布谷地资源地图：通过 Windows PSS 外部快照读取当前游戏世界，在浏览器里查看地形、3D 模型、植被、矿石、建筑、家具、玩家和其他实体。**不注入 DLL、不写游戏内存、不修改游戏文件。**
+1. 退出旧启动器及其托盘进程，保留旧版目录。将整个 ZIP 解压到新的可写文件夹。
+2. 双击 **星布谷地资源地图.exe**。英文入口 `PetitPlanetMap.exe` 功能相同，任选一个即可。需要 .NET Framework 4.8，便携包已带 Python。
+3. 核对区服，点击 **启动服务**。阅读并确认风险后，点击 **打开资源地图**。
+4. 等星球加载好后点击 **单次抓取**。第一次抓取还要生成地形。切换星球后可再次抓取。
 
-本项目为独立工具，与游戏官方无关联。
+关闭网页后本地服务仍会运行。用完请点击 **停止服务** 或退出启动器。正常停服会清理临时地图，保留图鉴进度、主题和间隔偏好。
 
-> **免费、源码公开与赞助声明**：本工具免费发布，源码公开，为独立非商业项目；不销售软件或服务，所有功能免费开放。欢迎自愿赞助支持项目维护：[爱发电](https://afdian.com/a/WNF074)。赞助不意味着购买软件或服务，不提供付费内容、优先支持或商业授权，也不影响下载、功能与更新。禁止任何形式的付费售卖或商业分发。
+## 界面与操作
 
-> **开发中声明**：本软件仍在持续完善中，可能存在任何形式的 Bug、卡顿或数据识别错误；欢迎反馈或提交问题，敬请谅解。
+**持续抓取** 默认关闭。可选 5、10、15、20、25、30、45、60、90 或 120 秒。建议先选 30 秒，进度条按服务端倒计时前进。仅切换间隔不会启动已停止的任务。点击停止后，已在进行的抓取可完成。
 
-## v1.1.0 正式包说明
+<img src="docs/a770/controls.png" alt="持续抓取设为 30 秒，距离下一次抓取还剩 12 秒" width="405">
 
-从 v1.1.0 起，正式发布包改为 **“源码 + 接口 + 数据 + 渲染器”** 的形式。**它不是可直接双击运行的工具。**
+**底部操作栏** 左侧可收起，给地图腾出空间。点击 **展开** 恢复操作栏。网页会记住这项选择。
 
-- 不包含 EXE、Python 解释器、顶层 `DLLs/` 或 `Lib/` 标准库；保留 `Lib/site-packages/`；
-- 不包含可直接使用的 HTML 页面、CSS 或控件布局；
-- 不包含图标文件和参考其它项目后自制的低多边形模型；
-- 不包含启动器源码、工具箱“星空小站”和“自动钓鱼”；
-- 鱼影锚定、品质、星级、图鉴解锁、PSS 发起和 Python 服务启动保留源码/接口，但取消直接入口；
-- 默认不自动刷新整张地图的实体，提供新旧数据对比接口 `diffSnapshots()`；
-- 包内 README 提供运行环境、文件说明、HTTP API、DOM 契约、数据字段、最小 Python/JS 示例、图标提取步骤和冲突说明；
-- **不提供完整构建、打包、生成 EXE 的教程，也不提供完整 UI 布局或一键构建指南。**
+<img src="docs/a770/bar.png" alt="展开后的地图操作栏，最左侧为收起按钮" width="880">
 
-## v1.1.0 起发布方式调整（即日起生效）
+<img src="docs/a770/bar-collapsed.png" alt="收起后只保留展开按钮" width="64">
 
-v1.1.0 会带来更多新功能和优化。后续版本也会在力所能及的范围内跟随游戏更新而同步更新，并修复 Bug、维护需要优化的地方。不保证后续版本的安全性与更新时效性。
+**抓取失败时** 点击网页的 **复制简短结果** 或启动器的 **复制错误摘要**。上一次成功的地图在本次服务内仍可查看。明确的资源不足或权限错误会暂停持续抓取，处理后请先手动试一次。
 
-从 v1.1.0 正式版开始，公开下载将改为“源码 + 接口 + 数据 + 渲染器”的形式：
+<img src="docs/a770/feedback.png" alt="模拟的提交额度不足提示和复制简短结果按钮" width="312">
 
-- 正式发布包不再提供 EXE 和 Python 运行时，也不提供完整的构建教程。用户需自行安装 Python 3.14.x 64 位，并自行构建、封装和部署；README 会说明运行环境、文件用途、接口调用、组合方式、冲突和有限步骤，但不提供完整的构建与打包流程。
-- 正式包不提供可直接使用的 HTML 页面和控件布局；会保留渲染器和项目自制模型。项目自制模型的知识产权归原作者所有，允许使用，但禁止商用，原作者保留相关权利。来自其它项目参考后自制的精度稍高的低多边形模型不再提供，相关部分改用早期方块拼接模型；图标文件也不提供，README 会说明如何从游戏文件提取图标。
-- 工具箱里的“星空小站”和“自动钓鱼”在正式包中完全移除。
-- 鱼影锚定、品质、星级、图鉴解锁、PSS 发起和 Python 服务启动保留源码和接口，但取消直接入口；默认不自动刷新整图实体，提供新旧数据对比接口，用户可自行开发，尝试恢复这些功能。
+图中数字来自模拟数据，仅用于展示界面。摘要只包括版本、触发方式、阶段、分类、可用错误码和选定的系统计数。原始日志和 `state/` 可能包含用户信息，请勿公开。
 
-v1.0.6.3 及之前版本不受影响，也不再对这些旧版本进行维护，请用户自行开发。
+| 现象 | 可以先检查什么 |
+| --- | --- |
+| 错误码 1455 | 打开任务管理器的「性能 → 内存 → 已提交」，核对已提交值与上限以及页面文件所在盘的剩余空间。物理可用内存和提交余量是两个指标。 |
+| 错误码 1450 | Windows 报告系统资源不足。先关闭不需要的程序，再根据摘要判断。 |
+| 错误码 5 | 检查解压目录是否可写、区服及运行权限。程序不会自动提权。 |
+| 端口 8791 已占用 | 退出旧地图服务，确认端口空闲后启动。服务仅监听本机。 |
+| 旧页面提示服务更换 | 刷新网页连接当前服务，避免旧标签页误操作另一份地图。 |
 
-上述内容即日起生效，可照常对软件使用提出问题、意见和反馈。
+参阅微软的 [Windows 错误码说明](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-) 和 [系统提交限制说明](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/introduction-to-the-page-file)。本程序不会自动修改页面文件、系统设置或游戏文件，也没有新增键鼠监听或前台焦点判断。
 
-**发布方式更换原因**：已发现部分人将开源项目导入 AI 进行重新封装，复用大量侵权资产后用作商业、盈利用途；为规避开发风险，并出于对用户账号安全的考量，不再直接提供可执行文件等上述内容。
+## 从源码构建
 
-**警告**：
+公开仓库只维护源码、说明和界面示例。GitHub 的源码 ZIP 不包含 Windows 运行环境和地图资源。启动器的仓库入口由用户手动打开，不会自动下载或替换安装目录。
 
-该软件由第三方(非官方)制作，使用Windows系统级服务PSS快照进行克隆后读取克隆进程数据，可能违反游戏用户协议或触发反作弊机制，无法完全保证安全性与您的游戏账号权益，若您点击继续，则在服务启动时，视作您已完全理解您的行为可能会带来风险，且由您个人完全承担一切责任与后果。
+在 Windows x64 准备 .NET 8 SDK、.NET Framework 4.8 开发组件或对应的 NuGet 引用程序集，以及用于打包的 Python 3.10 或更高版本。下载上游 [v1.0.6.2 原始 Windows 压缩包](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/download/v1.0.6.2/PetitPlanet-Resource-Map-v1.0.6.2-windows-x64.zip)，将它放到仓库上一级目录并命名为 `seed.zip`。无需运行旧包。
 
-若您使用该工具来获取实际利益，则视作违反工具开源协议内的'禁止任何盈利及商用行为'，是您的个人行为，由您个人承担一切责任与后果。
+在仓库根目录依次执行，任一步失败请先处理错误。
 
-## 下载
+```powershell
+dotnet build .\launcher\ResourceMapLauncher.csproj -c Release
+python -B -m unittest discover -s tests -p "test_*.py" -v
+python tools\build_portable.py --seed ..\seed.zip --output dist\PetitPlanet-Resource-Map-v1.1.0.1-Windows-x64.zip
+```
 
-- [GitHub Release（推荐）](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/tag/v1.1.0)
-- 正式包附件：[PetitPlanet-Resource-Map-v1.1.0-source.zip](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/download/v1.1.0/PetitPlanet-Resource-Map-v1.1.0-source.zip)
-- 蓝奏云备用：https://wwapd.lanzn.com/iYwfC4kfq48d 密码：8xqd
-- SHA256：`9f4061c5757dadb778b8ee68e3cf4a4484c169b442b63cb9000b2f7341f8afd3`
-- 蓝奏云文件应与 GitHub Release 附件一致；如不一致，请使用 GitHub Release 并以 Release 说明中的 SHA256 为准。
+打包脚本要求原包 SHA-256 为 `d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb`。脚本只从中取运行时、页面资源、图标、通用表和名称，不使用旧启动器或本机抓取目录。启动器由当前项目构建，代码和说明取自当前工作树。生成后逐项读回校验，最后输出 ZIP 哈希。
 
-> 本包是源码/接口/数据/渲染器开发者包，**不是 EXE**，下载后不能直接双击运行。GitHub 的 “Source code” 自动压缩包不包含 `map-assets/`、`Lib/site-packages/` 等 Release 数据，请使用上面的 Release 附件或蓝奏云文件。
->
-> 完整接入说明见正式包内的 `README.md`，或仓库中的 [`FORMAL_README.md`](FORMAL_README.md)。仓库保留开发源码；正式包按 v1.1.0 发布规则裁剪。
+网页测试使用 Node.js、Playwright、Chrome 和原包中的 Three.js。接口和剪贴板均由测试替代，无需打开游戏。将原包解压到仓库上一级的 `seed` 目录后执行。
 
-## 版本更新
+```powershell
+npm install --no-save --package-lock=false playwright
+$env:THREE_JS_PATH = (Resolve-Path ..\seed\map-assets\vendor\three.min.js).Path
+node tests\test_web.cjs
+```
 
-### v1.1.0（当前版本）
+## 来源和许可
 
-- 正式发布形式改为源码/接口/数据/渲染器：不含 EXE、Python 运行时、HTML/控件布局、图标、参考站低多边形模型、启动器源码、星空小站和自动钓鱼；
-- 鱼影锚定、品质/星级/图鉴、PSS、Python 服务保留源码和接口，取消直接入口；默认不自动刷新整图，新增 `diffSnapshots()` 新旧数据对比接口；
-- 正式包 README 增加集成接口附录：DOM 契约、HTTP API、数据字段、最小 Python/JS 示例、图标提取和错误/冲突说明；
-- 完成 v1.0.6.3 发布级审计修复：残留抓取临时文件清理、抓取子进程随服务/启动器结束、`live-latest`/schema/analysis 原子写入、schema 缓存 gzip 压缩、图标/站点精灵缓存上限、运行时测试/Tk/sqlite 组件裁剪、启动器关闭资源清理和停止服务提示修正；
-- v1.0.6.3 及之前版本不再维护，也不提供强制更新；v1.0.6.3 启动器只提示 v1.1.0 更新说明，不自动安装正式源码包。
-
-### v1.0.6.3（最后一个全量功能版本）
-
-- 新增最小化至托盘，以及启动服务前的风险提示；修复使用托盘菜单时导致的软件闪退；
-- 主界面右上角新增“自动”“国服”“国际服”手动切换；服务启动后区服开关会被锁定，只有服务停止或启动失败时才能切换；
-- 新增“原生”和“游戏”鼠标模式切换；修复炫彩筛选；新增“星级未解锁”；移除“图鉴新物种”顶部横幅；修复地形数据丢失；
-- 工具箱里的“设置”改为 APP 图标风格的磁贴；
-- 抓取失败现在会弹出明确提示，不再静默失败；修复快捷键看起来无效导致的误判；
-- 启动器不再自动启动本地服务，需要手动点击“启动服务”并在风险提示中确认。
-
-更早版本和完整历史见 [GitHub Releases](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases)。
-
-## 运行环境与使用范围
-
-### 正式包
-
-- Windows 10/11 x64；
-- 自行安装 CPython 3.14.x 64 位；`numpy`、`Pillow`（正式包保留 `Lib/site-packages/` 副本，也可按 `requirements.txt` 自行安装）；
-- 游戏已进入世界并保持运行；游戏以管理员身份运行时，调用方也需要管理员权限；
-- 不含 `python.exe`、顶层 `DLLs/`、标准库、EXE 或页面；不能开箱即用；
-- 接入、接口调用、数据字段、DOM 契约和图标获取见正式包内 `README.md`。
-
-### 保留的源码能力
-
-- 地形、3D 模型、图标、实体、筛选、详情、图例、通知等渲染器与控件代码；
-- 项目自制的 73 个作物模型、通用家具模型和自定义模型；
-- 鱼影锚定、品质/星级/图鉴、PSS 快照、Python 后端和本地 HTTP 接口；
-- 新旧地图数据对比接口 `diffSnapshots()`。
-
-### 不直接提供的内容
-
-- 不提供启动器、现成页面和控件布局；
-- 不提供图标；需要按包内 README 从游戏文件自行提取；
-- 不提供参考站低多边形模型；
-- 不提供星空小站和自动钓鱼；
-- 不提供自动刷新整图的现成流程；
-- 不提供完整 EXE 构建、打包流程。
-
-## 已知限制与风险
-
-- 正式包是开发者源码包，不是成品；需要自行接入、构建和部署；
-- 抓取依赖游戏当前版本的数据结构；游戏更新后可能导致抓取失败；
-- PSS 快照可能造成短暂卡顿（单次通常约 1–4 秒）；
-- 只能看到当前已加载场景，室内、未加载区域和服务器隐藏状态不可见；
-- 需要足够的进程权限；权限不足、游戏未处于世界中或系统策略收紧时会失败；
-- 本工具通过 PSS 快照读取游戏内存数据，非纯视觉识别或模拟输入工具；可能违反游戏用户协议或触发反作弊机制，存在账号封禁风险，目前无法保证使用安全性；
-- 请自行评估使用本工具可能带来的账号风险，并仅在本机使用。
-
-## 常见问题
-
-### 为什么没有 EXE 了？
-
-v1.1.0 起正式发布包只提供源码、接口、数据和渲染器；需要自行安装 Python、准备页面/调用入口并构建。旧版 v1.0.6.3 的 EXE 仍可用，但不再维护。
-
-### 需要安装 Python 吗？
-
-需要。正式包不内置 Python 运行时；请安装 CPython 3.14.x 64 位，并按包内 README 配置依赖和 `Lib/site-packages/`。
-
-### 为什么下载后不能直接显示地图？
-
-正式包不包含 HTML 页面和控件布局，也没有启动器。需要按包内 README 准备 DOM、调用渲染器和接口；或者自行编写前端/启动器。
-
-### 为什么没有图标和参考站模型？
-
-图标需自行从游戏文件提取，参考站低多边形模型已在正式包中移除；缺失模型会回退到方块/通用家具模型。详见包内 README 的图标提取和数据回退说明。
-
-### 星空小站和自动钓鱼去哪了？
-
-它们不在正式发布包中；保留的部分功能仅提供源码和接口，不提供直接入口。
-
-### 旧版启动器还能用吗？
-
-v1.0.6.3 及之前的启动器可以在旧环境中继续使用，但不再维护、不再接收功能更新。它们只显示 v1.1.0 的更新说明并引导手动下载，不会自动安装正式源码包。
-
-## 版本策略
-
-- 当前版本为 `v1.1.0`，后续版本通过 GitHub Releases 发布；
-- v1.1.0 正式包为源码/接口/数据/渲染器包，不提供成品 EXE 和完整 UI；
-- v1.0.6.3 及之前版本不再维护；
-- 不实施强制更新；旧启动器对 v1.1.0 只提示，不自动安装；
-- 版本更新时会在 GitHub Release 提供说明和校验值；
-- 旧版本停留在旧版本并忽略更新，视为自愿使用。
-
-## 反馈与贡献
-
-- 问题反馈请使用 [GitHub Issues](https://github.com/WeskNissenFOX/petitplanet-resource-map/issues)；
-- 交流 QQ 群：`643227695`（仅交流；问题反馈优先 GitHub Issues）；
-- 提交问题时不要附带个人 UID、昵称、其他玩家信息、完整抓取数据或未脱敏截图；
-- 欢迎提交 Bug、兼容性问题和文档修正。
-
-## 素材与许可
-
-- 本项目为非官方独立工具，与游戏官方无关联；游戏图标、地形、地图布局和实体数据归游戏及其权利人所有；
-- 代码采用 PolyForm Noncommercial License 1.0.0（非商业源码公开许可），详见 `LICENSE` 和 `THIRD_PARTY_NOTICES.md`；
-- 项目自制模型的知识产权归原作者所有；允许使用，但禁止商用，原作者保留相关权利；
-- 若有任何对项目内容及项目功能的意见，或因项目内复用素材造成对您的权益权利的侵犯，您可将相关内容发送至wesknissen@gmail.com，我会对其作出回复与处理，感谢您的理解。
+- [维护版变更记录](RELEASE_NOTES.md) · [上游 v1.1.0 发布说明](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/tag/v1.1.0)
+- 原作及修改遵循 [PolyForm Noncommercial 1.0.0](LICENSE)，仅限非商业用途。游戏内容及第三方资源的权利归相应权利人，详见 [素材及第三方许可](THIRD_PARTY_NOTICES.md)。
+- Required Notice: Copyright (c) 2026 PetitPlanet Resource Map contributors

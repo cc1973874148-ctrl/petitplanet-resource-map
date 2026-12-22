@@ -9,20 +9,15 @@ namespace ResourceMapLauncher
     public partial class App : Application
     {
         private Mutex? _instanceMutex;
+        private bool _ownsInstance;
 
         public App()
         {
-            // XAML load failures can happen in generated Main before OnStartup;
-            // record the first-chance exception so launcher_startup.log shows it.
-            AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
-            {
-                if (e.Exception is FileNotFoundException) LogStartupError(e.Exception);
-            };
+            AppDomain.CurrentDomain.UnhandledException += (_, args) => LogStartupError(args.ExceptionObject as Exception);
         }
 
         protected override void OnStartup(StartupEventArgs e)
         {
-            AppDomain.CurrentDomain.UnhandledException += (_, args) => LogStartupError(args.ExceptionObject as Exception);
             DispatcherUnhandledException += (_, args) =>
             {
                 LogStartupError(args.Exception);
@@ -32,15 +27,37 @@ namespace ResourceMapLauncher
             };
             try
             {
-                _instanceMutex = new Mutex(true, "PetitPlanetResourceMapLauncher_SingleInstance", out var createdNew);
-                if (!createdNew)
+                try
                 {
-                    MessageBox.Show("星布谷地资源地图已经在运行。\n\n请切换到已经打开的窗口；如果要重新启动，请先在旧窗口中退出软件。", "资源地图", MessageBoxButton.OK, MessageBoxImage.Information);
+                    _instanceMutex = new Mutex(true, "PetitPlanetResourceMapLauncher_SingleInstance", out _ownsInstance);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // A previously elevated launcher can own a mutex we cannot open.
+                    _ownsInstance = false;
+                }
+                if (!_ownsInstance)
+                {
+                    MessageBox.Show("已有资源地图在运行，或无法取得启动锁。\n\n请查看已打开的窗口或系统托盘。如需切换版本，请先退出旧版。", "资源地图", MessageBoxButton.OK, MessageBoxImage.Information);
+                    Shutdown();
+                    return;
+                }
+                // Never inherit a different copy's PP_ROOT, theme or state.
+                var root = AppDomain.CurrentDomain.BaseDirectory;
+                if (File.Exists(Path.Combine(root, "snapshot_server.py")) &&
+                    !File.Exists(Path.Combine(root, "capture_feedback.py")))
+                {
+                    MessageBox.Show("当前目录可能混有其他版本文件。请把 A770 维护版完整解压到新目录再启动，保留旧目录及其数据。",
+                        "请检查安装目录", MessageBoxButton.OK, MessageBoxImage.Warning);
                     Shutdown();
                     return;
                 }
                 ThemeManager.Initialize();
                 base.OnStartup(e);
+                // Create no window, hotkeys, tray icon or state files on a
+                // rejected startup. There is no implicit StartupUri fallback.
+                MainWindow = new ResourceMapLauncher.MainWindow();
+                MainWindow.Show();
             }
             catch (Exception ex)
             {
@@ -72,7 +89,7 @@ namespace ResourceMapLauncher
 
         protected override void OnExit(ExitEventArgs e)
         {
-            try { _instanceMutex?.ReleaseMutex(); } catch { }
+            try { if (_ownsInstance) _instanceMutex?.ReleaseMutex(); } catch { }
             _instanceMutex?.Dispose();
             base.OnExit(e);
         }

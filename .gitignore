@@ -19,8 +19,17 @@ __pycache__/
 *.pyc
 *.pdb
 
-# Release archives belong in GitHub Releases, not Git
+# Keep portable builds and local credentials out of source control
 *.zip
 
 # Formal developer-kit output
 formal/
+*.exe
+*.dmp
+*.jsonl
+*.tmp
+.env
+.env.*
+.venv/
+node_modules/
+.DS_Store

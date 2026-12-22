@@ -36,6 +36,7 @@ namespace ResourceMapLauncher
         [DataMember(Name = "configs")] public int configs { get; set; }
         [DataMember(Name = "unlocked")] public int unlocked { get; set; }
         [DataMember(Name = "error")] public string? error { get; set; }
+        [DataMember(Name = "error_summary")] public string? error_summary { get; set; }
     }
 
     public class CodexItem

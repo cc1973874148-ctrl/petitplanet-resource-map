@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="工具箱·设置 · 星布谷地资源地图"
-        Width="720" Height="462"
+        Width="560" Height="360"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen" ShowInTaskbar="False"
         Icon="pack://application:,,,/Assets/app_icon.png"
@@ -105,7 +105,7 @@
             <TextBlock Text="工具箱·设置" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" Margin="0,2,0,2"/>
             <StackPanel Orientation="Horizontal">
               <Border Background="{DynamicResource B_E9F1DC}" BorderBrush="{DynamicResource E_C9DAB0}" BorderThickness="1" CornerRadius="9" Padding="8,2">
-                <TextBlock Text="v1.1.0" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
+                <TextBlock Text="A770 维护版 v1.1.0.1" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
               </Border>
               <TextBlock Text="功能与设置" FontSize="10" Foreground="{DynamicResource T_8B7454}" Margin="8,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
@@ -117,7 +117,7 @@
       </Border>
 
       <!-- body -->
-      <UniformGrid x:Name="ToolsGrid" Grid.Row="1" Columns="4" Margin="28,20,28,10" VerticalAlignment="Top">
+      <UniformGrid x:Name="ToolsGrid" Grid.Row="1" Columns="3" Margin="28,20,28,10" VerticalAlignment="Top">
           <Button Style="{StaticResource TileStyle}" Click="Codex_Click" ToolTip="查看生物图鉴与收集进度">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
               <Border Width="88" Height="88" CornerRadius="22" Background="{DynamicResource B_F2E2C0}" BorderBrush="{DynamicResource E_E4CDA4}" BorderThickness="1">
@@ -152,18 +152,6 @@
               <TextBlock Text="菜谱" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
             </StackPanel>
           </Button>
-          <Button Style="{StaticResource TileStyle}" Click="Xingguang_Click" ToolTip="打开星光小站：星布谷地信息聚合（菜价、交易、互助、交友）">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Image Source="pack://application:,,,/Assets/xingguang.png" Width="88" Height="88" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-              <TextBlock Text="星光小站" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-            </StackPanel>
-          </Button>
-          <Button Style="{StaticResource TileStyle}" Click="AutoFish_Click" ToolTip="打开 Petit Planet AutoFish 的 GitHub 页面（外部工具，不随本工具分发）">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Image Source="pack://application:,,,/Assets/autofish.png" Width="88" Height="88" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-              <TextBlock Text="自动钓鱼" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-            </StackPanel>
-          </Button>
           <Button Style="{StaticResource TileStyle}" Click="Settings_Click" ToolTip="启动器设置" AutomationProperties.Name="打开启动器设置">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
               <Border Width="88" Height="88" CornerRadius="22" Background="{DynamicResource B_F2E2C0}" BorderBrush="{DynamicResource E_E4CDA4}" BorderThickness="1">
@@ -175,18 +163,6 @@
                 </Viewbox>
               </Border>
               <TextBlock Text="设置" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-            </StackPanel>
-          </Button>
-          <Button Style="{StaticResource TileStyle}" IsEnabled="False" ToolTip="占位：等待下一次加入新功能" AutomationProperties.Name="预留功能位">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Border Width="88" Height="88" CornerRadius="22" Background="#EFE6D5" BorderBrush="#E0D2B8" BorderThickness="1">
-                <Canvas Width="88" Height="88">
-                  <Ellipse Canvas.Left="15" Canvas.Top="15" Width="58" Height="58" Fill="#FFF9EC" Stroke="#B8A17A" StrokeThickness="3.5"/>
-                  <Ellipse Canvas.Left="27" Canvas.Top="40" Width="7" Height="7" Fill="#B8A17A"/>
-                  <Ellipse Canvas.Left="41" Canvas.Top="40" Width="7" Height="7" Fill="#B8A17A"/>
-                  <Ellipse Canvas.Left="55" Canvas.Top="40" Width="7" Height="7" Fill="#B8A17A"/>
-                </Canvas>
-              </Border>
             </StackPanel>
           </Button>
         </UniformGrid>
@@ -202,7 +178,7 @@
             <TextBlock Text="Windows 10/11 · 64 位" FontSize="10" Foreground="{DynamicResource T_A18A67}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
           </Grid>
           <TextBlock Grid.Row="1" Margin="0,8,0,0" FontSize="10" Foreground="{DynamicResource T_8A7454}" TextWrapping="Wrap"
-                     Text="工具箱内部分数据与工具功能可能来自他人或外部项目，与地图资源软件本身无关；请自行确认来源、授权与使用风险。"/>
+                     Text="可离线浏览图鉴与菜谱。抓取图鉴或清除进度缓存前，请先在主界面启动本地服务。"/>
         </Grid>
       </Border>
     </Grid>

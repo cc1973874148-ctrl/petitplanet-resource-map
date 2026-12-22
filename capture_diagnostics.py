@@ -16,7 +16,9 @@ import sys
 import time
 from ctypes import wintypes as w
 
-APP_VERSION = "v1.0.6.3"
+from capture_feedback import VERSION
+
+APP_VERSION = "v" + VERSION
 
 
 def is_windows():
@@ -41,7 +43,7 @@ def _error_code(exc, fallback=None):
                 return int(value)
             except (TypeError, ValueError):
                 pass
-    match = re.search(r'\[(?:WinError|Errno)\s+(\d+)\]', str(exc))
+    match = re.search(r'\b(?:WinError|Errno)\s+(\d+)\b', str(exc))
     if match:
         return int(match.group(1))
     return None
@@ -56,9 +58,11 @@ def classify_error(exc, fallback_code=None):
         category = "commit_limit"
     elif code == 1450:
         category = "system_resources"
-    elif code == 5 or "WinError 5" in text or "Access is denied" in text or "拒绝访问" in text:
+    elif code in (112, 39) or getattr(exc, "errno", None) == 28 or "[Errno 28]" in text:
+        category = "disk"
+    elif code == 5 or isinstance(exc, PermissionError) or "Access is denied" in text or "拒绝访问" in text:
         category = "permission"
-    elif code in (8, 14) or isinstance(exc, MemoryError) or name == "MemoryError":
+    elif code in (8, 14) or isinstance(exc, MemoryError) or re.search(r'(?m)^MemoryError(?::|$)', text):
         category = "process_memory"
     elif "timed out" in text.lower() or "timeout" in name.lower():
         category = "timeout"
@@ -66,13 +70,17 @@ def classify_error(exc, fallback_code=None):
         category = "audit"
     else:
         category = "other"
-    if code in (1450, 1455) or "PssCaptureSnapshot" in text:
-        legacy = "commit_limit"
-    elif category == "permission":
-        legacy = "permission"
-    else:
-        legacy = "other"
-    return {"code": code, "category": category, "legacy_kind": legacy}
+    # The presence of an API name alone says nothing about free memory.
+    if category == "other" and "PssCaptureSnapshot" in text:
+        category = "snapshot"
+    return {"code": code, "category": category, "legacy_kind": category}
+
+
+def is_resource_error(exc):
+    """Failures that must not be hidden by a missing-data fallback."""
+    return classify_error(exc)["category"] in {
+        "commit_limit", "system_resources", "process_memory", "disk", "permission",
+    }
 
 
 def _global_memory_status():

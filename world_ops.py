@@ -18,6 +18,7 @@ import sys
 import time
 
 import numpy as np
+from capture_diagnostics import is_resource_error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -401,5 +402,7 @@ def extract_terrain(snap, r):
                            "saved": meta}, f, ensure_ascii=False, indent=2)
             return True
         except Exception as e:
+            if is_resource_error(e):
+                raise
             errors.append(f"{hex(p)}: {type(e).__name__}: {e}")
     raise RuntimeError("no valid TGridCtrl found: " + "; ".join(errors[:4]))

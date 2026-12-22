@@ -1582,7 +1582,7 @@ class Collector:
             print(f"[{iso_now()}] REBIND failed: {type(e).__name__}: {e}", flush=True)
             return False
 
-    def run(self):
+    def run(self, *, publish_latest=True):
         if self.http_port:
             self.start_http()
         latest_path = os.path.join(STATE, "live-latest.json")
@@ -1666,7 +1666,7 @@ class Collector:
                         if dist > 0.02:
                             moved = True
                     now = time.perf_counter()
-                    if now - last_write >= 1.0 / max(0.1, self.write_hz):
+                    if publish_latest and now - last_write >= 1.0 / max(0.1, self.write_hz):
                         tmp = latest_path + ".tmp"
                         with open(tmp, "w", encoding="utf8") as fh:
                             json.dump(state, fh, ensure_ascii=False, separators=(",", ":"))

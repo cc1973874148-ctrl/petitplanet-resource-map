@@ -3,16 +3,15 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
-using System.Security.Principal;
 using System.Text;
 using System.Globalization;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,9 +26,8 @@ namespace ResourceMapLauncher
 {
     public partial class MainWindow : Window
     {
-        private const string BaseUrl = "http://127.0.0.1:8791";
-        private const string GithubUrl = "https://github.com/WeskNissenFOX/petitplanet-resource-map";
-        private const string AfdianUrl = "https://afdian.com/a/WNF074";
+        private const string BaseUrl = LauncherEdition.BaseUrl;
+        private const string TrayTitle = "星布谷地资源地图 · A770 维护版";
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct PROCESSENTRY32
@@ -72,7 +70,6 @@ namespace ResourceMapLauncher
         private ServiceState _serviceState = ServiceState.Stopped;
         private bool _busy;
         private bool _exiting;
-        private bool _restartingAsAdmin;
         private bool _allowClose;
         private bool _syncingTheme;
         private bool? _lastGameFound;
@@ -83,18 +80,18 @@ namespace ResourceMapLauncher
         private HwndSource? _hotkeySource;
         private IntPtr _hotkeyHwnd;
         private HotkeySettings _hotkeySettings = new HotkeySettings();
-        private string _lastShownCaptureError = "";
-        private bool _captureErrorBusy;
+        private long _lastFailureId;
+        private bool _polling;
+        private bool _hotkeyCapturePending;
+        private bool _hotkeyAutoPending;
         private ToolboxWindow? _toolbox;
         private SettingsWindow? _settings;
         private Forms.NotifyIcon? _trayIcon;
         private TrayMenuWindow? _trayMenuWindow;
         private bool _closeChoiceOpen;
-        private bool _updateChecking;
         private bool _profileReady;
         private bool _startupWarningOpen;
         private string _gameProfile = "auto";
-        private string _lastPromptedUpdate = "";
         private bool _installWarningShown;
         // Core files every package must carry. A ZIP downloaded from GitHub can
         // be incomplete, or the user may have copied only the EXE; without these
@@ -103,11 +100,16 @@ namespace ResourceMapLauncher
         {
             "snapshot_server.py", "snapshot_view.html", "snapshot_collect.py",
             "snapshot.py", "game_process.py", "capture_worker.py",
-            "capture_diagnostics.py", "fish_shadow_info.py",
+            "capture_diagnostics.py", "capture_feedback.py", "fish_shadow_info.py",
             "live_collector.py", "runtime_reader.py", "decode_metadata.py",
             "entity_extract.py", "codex_collector.py", "world_ops.py",
             "build_terrain_height.py", "field_audit.py", "game_profile.py",
-            "runtime\\python.exe"
+            "runtime\\python.exe", "runtime\\python314.dll", "runtime\\DLLs\\_ctypes.pyd",
+            "runtime\\Lib\\encodings\\__init__.py", "runtime\\Lib\\site-packages\\numpy\\__init__.py",
+            "runtime\\Lib\\site-packages\\PIL\\__init__.py", "map-assets\\vendor\\three.min.js",
+            "map-assets\\models-3d.json", "icons\\manifest.json", "state\\terrain_names.json",
+            "state\\quality_by_config.json", "state\\quality_by_name.json",
+            "state\\codex_catalog.json", "state\\recipe_catalog.json"
         };
         private static readonly string[] RequiredInstallDirs = { "runtime", "map-assets", "icons" };
 
@@ -115,20 +117,17 @@ namespace ResourceMapLauncher
         {
             InitializeComponent();
             WindowFrame.AddRoundedFrame(this, Root, "E_D9C7A5");
-            _root = FindRoot();
-            AppendLog("启动器启动 root=" + _root + " version=v1.1.0");
+            _root = AppDomain.CurrentDomain.BaseDirectory;
+            AppendLog("启动器启动 " + LauncherEdition.Id);
             _gameProfile = ReadGameProfile();
             ApplyGameProfileUI();
             _profileReady = true;
-            _http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(1.5) };
-            _hotkeyHttp = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(180) };
+            _http = LauncherEdition.CreateClient(1.5);
+            _hotkeyHttp = LauncherEdition.CreateClient(180);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _timer.Tick += Timer_Tick;
-            _timer.Start();
             ThemeManager.ThemeChanged += OnThemeChanged;
             SetState(ServiceState.Stopped);
-            UpdateGameStatus();
-            EnsureTrayIcon();
         }
 
         private string GameProfilePath => Path.Combine(_root, "state", "game_profile.json");
@@ -156,19 +155,24 @@ namespace ResourceMapLauncher
             return value;
         }
 
-        private void WriteGameProfile(string value)
+        private bool WriteGameProfile(string value)
         {
             try
             {
                 var dir = Path.Combine(_root, "state");
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(GameProfilePath,
+                var tmp = GameProfilePath + ".tmp";
+                File.WriteAllText(tmp,
                     "{\"profile\":\"" + value + "\"}\n",
                     new UTF8Encoding(false));
+                if (File.Exists(GameProfilePath)) File.Replace(tmp, GameProfilePath, null);
+                else File.Move(tmp, GameProfilePath);
+                return true;
             }
             catch (Exception ex)
             {
                 AppendLog("保存游戏区服设置失败：" + ex.Message);
+                return false;
             }
         }
 
@@ -212,34 +216,14 @@ namespace ResourceMapLauncher
             if (sender is not RadioButton radio || radio.Tag is not string value) return;
             if (value != "auto" && value != "domestic" && value != "international") return;
             if (_gameProfile == value) return;
-            _gameProfile = value;
-            WriteGameProfile(value);
-            AppendLog("游戏区服设置：" + value + "（下一次抓取生效）");
-        }
-
-        private static string FindRoot()
-        {
-            var env = Environment.GetEnvironmentVariable("PP_ROOT");
-            if (!string.IsNullOrWhiteSpace(env) && File.Exists(Path.Combine(env, "snapshot_server.py")))
-                return Path.GetFullPath(env);
-
-            var dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            for (var i = 0; i < 5 && !string.IsNullOrEmpty(dir); i++)
+            if (!WriteGameProfile(value))
             {
-                if (File.Exists(Path.Combine(dir, "snapshot_server.py")))
-                    return dir;
-                var parent = Directory.GetParent(dir);
-                if (parent == null) break;
-                dir = parent.FullName;
+                ApplyGameProfileUI();
+                ServiceHint.Text = "区服设置未保存。请将地图完整解压到可写目录后重试。";
+                return;
             }
-            return AppDomain.CurrentDomain.BaseDirectory;
-        }
-
-        private string FindPython()
-        {
-            var bundled = Path.Combine(_root, "runtime", "python.exe");
-            if (File.Exists(bundled)) return bundled;
-            return "python.exe";
+            _gameProfile = value;
+            AppendLog("游戏区服设置：" + value + "（下一次抓取生效）");
         }
 
         private List<string> MissingInstallFiles()
@@ -277,14 +261,14 @@ namespace ResourceMapLauncher
                         : null;
                     if (child != null)
                         nested = "\n\n检测到文件实际位于子目录：\n" + child +
-                                 "\n请进入该子目录运行程序，或重新完整解压到当前目录。";
+                                 "\n请进入该子目录运行程序，或完整解压到新目录。";
                 }
                 catch { }
                 MessageBox.Show(this,
                     "安装文件不完整，无法启动本地服务。\n\n缺少：\n" + detail + nested +
-                    "\n\n请重新下载完整的 Release ZIP，并完整解压后再运行。\n" +
+                    "\n\n请将维护版 ZIP 完整解压到新目录后再运行。\n" +
                     "不要只复制 EXE，也不要使用 GitHub 上的 “Source code” 源码压缩包。\n" +
-                    "如果已经重新下载，请先删除旧目录再重新解压，避免旧文件混入。\n\n" +
+                    "请保留旧目录及其数据。\n\n" +
                     "当前目录：" + _root + "\n" +
                     "日志：" + Path.Combine(_root, "state", "launcher.log"),
                     "安装文件不完整",
@@ -292,17 +276,6 @@ namespace ResourceMapLauncher
             }
             DisposeServerProcess();
             return false;
-        }
-
-        private static bool IsAdministrator()
-        {
-            try
-            {
-                using var identity = WindowsIdentity.GetCurrent();
-                var principal = new WindowsPrincipal(identity);
-                return principal.IsInRole(WindowsBuiltInRole.Administrator);
-            }
-            catch { return false; }
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -320,7 +293,9 @@ namespace ResourceMapLauncher
 
         protected override void OnClosed(EventArgs e)
         {
+            _exiting = true;
             _timer.Stop();
+            DisposeServerProcess();
             ThemeManager.ThemeChanged -= OnThemeChanged;
             UnregisterHotkeys();
             _hotkeySource?.RemoveHook(HotkeyWndProc);
@@ -457,339 +432,162 @@ namespace ResourceMapLauncher
             catch { return null; }
         }
 
-        private async Task<AutoStatusDto?> GetAutoStatusAsync()
-        {
-            try
-            {
-                using var resp = await _hotkeyHttp.GetAsync(BaseUrl + "/api/auto/status");
-                if (!resp.IsSuccessStatusCode) return null;
-                return ReadJson<AutoStatusDto>(await resp.Content.ReadAsStringAsync());
-            }
-            catch (Exception ex)
-            {
-                AppendLog("hotkey auto status failed: " + ex.Message);
-                return null;
-            }
-        }
-
         private async Task HotkeyCaptureAsync()
         {
-            if (_serviceState != ServiceState.Running)
-            {
-                AppendLog("hotkey capture ignored: service not running");
-                return;
-            }
+            if (_hotkeyCapturePending) return;
+            _hotkeyCapturePending = true;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/snapshot/capture");
-                req.Headers.TryAddWithoutValidation("X-PetitPlanet-Action", "1");
+                var pid = await GetServicePidAsync();
+                if (!pid.HasValue) return;
+                using var req = LauncherEdition.Post("/api/snapshot/capture", pid.Value);
+                req.Headers.Add("X-PetitPlanet-Trigger", "hotkey");
                 using var resp = await _hotkeyHttp.SendAsync(req);
-                AppendLog(resp.IsSuccessStatusCode ? "hotkey capture ok" : "hotkey capture failed: HTTP " + (int)resp.StatusCode);
+                // A queued request is not a successful capture. Only the status
+                // endpoint reports the eventual result for all three triggers.
+                AppendLog("快捷键抓取请求 HTTP " + (int)resp.StatusCode);
             }
             catch (Exception ex)
             {
-                AppendLog("hotkey capture failed: " + ex.Message);
+                AppendLog("无法确认快捷键请求结果：" + ex.Message);
             }
+            finally { _hotkeyCapturePending = false; }
         }
 
         private async Task HotkeyToggleAutoAsync()
         {
-            if (_serviceState != ServiceState.Running)
-            {
-                AppendLog("hotkey auto ignored: service not running");
-                return;
-            }
-            var status = await GetAutoStatusAsync();
-            if (status == null)
-            {
-                AppendLog("hotkey auto failed: cannot read auto status");
-                return;
-            }
-            bool on = !status.on;
-            double interval = status.interval > 0 ? status.interval : 10.0;
+            if (_hotkeyAutoPending) return;
+            _hotkeyAutoPending = true;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/auto");
-                req.Headers.TryAddWithoutValidation("X-PetitPlanet-Action", "1");
+                var process = _serverProcess;
+                if (!CanUseService(process)) return;
+                using var response = await _http.GetAsync(BaseUrl + "/api/auto/status");
+                if (!response.IsSuccessStatusCode || !CanUseService(process)) return;
+                var status = ReadJson<AutoStatusDto>(await response.Content.ReadAsStringAsync());
+                if (status == null || !CanUseService(process)) return;
+                var pid = await GetServicePidAsync();
+                if (!pid.HasValue || !CanUseService(process)) return;
+                bool on = !status.on;
+                double interval = status.interval > 0 ? status.interval : 10.0;
+                using var req = LauncherEdition.Post("/api/auto", pid.Value);
+                req.Headers.Add("X-PetitPlanet-Trigger", "hotkey");
                 req.Content = new StringContent(
                     "{\"on\":" + (on ? "true" : "false") + ",\"interval\":" +
                     interval.ToString("0.###", CultureInfo.InvariantCulture) + "}",
                     Encoding.UTF8, "application/json");
                 using var resp = await _hotkeyHttp.SendAsync(req);
-                AppendLog((on ? "hotkey auto on" : "hotkey auto off") +
-                          (resp.IsSuccessStatusCode ? " ok" : " failed: HTTP " + (int)resp.StatusCode));
+                AppendLog((on ? "快捷键开启持续抓取" : "快捷键停止持续抓取") + " HTTP " + (int)resp.StatusCode);
             }
             catch (Exception ex)
             {
-                AppendLog("hotkey auto failed: " + ex.Message);
+                AppendLog("无法确认持续抓取设置：" + ex.Message);
             }
+            finally { _hotkeyAutoPending = false; }
         }
 
-        private async void RestartAsAdministrator()
+        private bool OwnsLiveProcess(Process? process)
         {
-            if (_restartingAsAdmin) return;
-            _restartingAsAdmin = true;
-            try
-            {
-                // Do not start the elevated instance while this process still
-                // owns the single-instance mutex. Stop the local service, then
-                // start a hidden helper that waits for this PID to exit and
-                // only then launches the elevated copy. This removes the
-                // "already running" race during admin restart.
-                if (_serviceState != ServiceState.Stopped || _serverProcess != null)
-                    await StopServiceAsync(force: true);
-                var exe = Process.GetCurrentProcess().MainModule!.FileName;
-                var oldPid = Process.GetCurrentProcess().Id;
-                var script = $"Wait-Process -Id {oldPid} -Timeout 20 -ErrorAction SilentlyContinue; " +
-                             $"Start-Process -FilePath '{exe.Replace("'", "''")}' -Verb RunAs";
-                var psi = new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -WindowStyle Hidden -Command \"" + script.Replace("\"", "\"") + "\"")
-                {
-                    UseShellExecute = true,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                Process.Start(psi);
-                _allowClose = true;
-                Close();
-            }
-            catch (Exception ex)
-            {
-                _restartingAsAdmin = false;
-                try
-                {
-                    MessageBox.Show(this, "无法以管理员身份重新启动：" + ex.Message,
-                        "重启失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                catch { }
-            }
+            if (process == null || !ReferenceEquals(process, _serverProcess)) return false;
+            try { return !process.HasExited; }
+            catch { return false; }
         }
 
-        private async Task<SnapshotStatusDto?> GetSnapshotStatusAsync()
+        private bool CanUseService(Process? process) =>
+            !_exiting && !_busy && _serviceState == ServiceState.Running && OwnsLiveProcess(process);
+
+        private async Task<SnapshotStatusDto?> ReadOwnedStatusAsync(Process? process)
         {
+            if (!OwnsLiveProcess(process)) return null;
             try
             {
                 using var resp = await _http.GetAsync(BaseUrl + "/api/snapshot/status");
                 if (!resp.IsSuccessStatusCode) return null;
-                return ReadJson<SnapshotStatusDto>(await resp.Content.ReadAsStringAsync());
+                var json = await resp.Content.ReadAsStringAsync();
+                var status = ReadJson<SnapshotStatusDto>(json);
+                if (status == null || status.edition != LauncherEdition.Id ||
+                    !OwnsLiveProcess(process) || status.server_pid != process!.Id) return null;
+                status.RawJson = json;
+                return status;
             }
             catch { return null; }
         }
 
-        private async Task CheckCaptureErrorAsync()
+        private async Task<int?> GetServicePidAsync()
         {
-            if (_captureErrorBusy) return;
-            _captureErrorBusy = true;
-            try
-            {
-                var status = await GetSnapshotStatusAsync();
-                if (status == null) return;
-                var error = status.last_error ?? "";
-                if (string.IsNullOrEmpty(error))
-                {
-                    _lastShownCaptureError = "";
-                    return;
-                }
-                if (string.Equals(error, _lastShownCaptureError, StringComparison.Ordinal)) return;
-                _lastShownCaptureError = error;
-                var kind = status.last_error_kind ?? "";
-                bool permission = kind == "permission" ||
-                    error.Contains("WinError 5") || error.Contains("拒绝访问") || error.Contains("Access is denied");
-                bool resources = kind == "commit_limit" ||
-                    error.Contains("1455") || error.Contains("1450") || error.Contains("PssCaptureSnapshot");
-                if (permission)
-                {
-                    var choice = MessageBox.Show(this,
-                        "读取游戏进程被拒绝。\n\n常见原因：游戏以管理员权限运行，而本软件不是管理员。\n" +
-                        "请以管理员身份重新启动本软件后重试。\n\n是否现在以管理员身份重新启动？",
-                        "抓取被拒绝 · 需要管理员权限", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                    if (choice == MessageBoxResult.Yes) RestartAsAdministrator();
-                }
-                else if (resources)
-                {
-                    MessageBox.Show(this,
-                        "PSS 快照失败：系统资源或内存不足（错误 1450/1455）。\n\n" +
-                        "请关闭其他占用内存的程序，增大 Windows 虚拟内存/页面文件，或重启游戏/电脑后再试。\n\n" +
-                        "这不是权限问题，也不代表游戏文件损坏。",
-                        "抓取失败 · 系统资源不足", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                else
-                {
-                    var detail = error.Length > 600 ? error.Substring(0, 600) + "…" : error;
-                    var profileName = _gameProfile == "international" ? "国际服"
-                        : _gameProfile == "domestic" ? "国服" : "自动";
-                    MessageBox.Show(this,
-                        "最近一次抓取失败：\n" + detail +
-                        "\n\n当前游戏区服设置为：" + profileName +
-                        "。\n如果与当前游戏不符，请先停止本地服务，再切换到“自动”或正确区服，重新启动服务后抓取。",
-                        "抓取失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            }
-            catch { }
-            finally { _captureErrorBusy = false; }
+            var process = _serverProcess;
+            if (!CanUseService(process) || await ReadOwnedStatusAsync(process) == null ||
+                !CanUseService(process)) return null;
+            return process!.Id;
         }
 
-        private async void Window_Loaded(object sender, RoutedEventArgs e)
+        private async Task OpenMapAsync()
+        {
+            if ((await GetServicePidAsync()).HasValue) OpenUrl(BaseUrl + "/");
+            else if (_serviceState == ServiceState.Running)
+            {
+                PrimaryButton.IsEnabled = false;
+                ServiceHint.Text = "未能确认本地服务，请稍后重试。";
+            }
+        }
+
+        private void ShowCaptureStatus(SnapshotStatusDto status)
+        {
+            if (string.IsNullOrWhiteSpace(status.last_error_summary))
+            {
+                if (!status.capturing) ClearCaptureFeedback();
+                return;
+            }
+            if (status.last_error_id <= 0 || status.last_error_id == _lastFailureId) return;
+            _lastFailureId = status.last_error_id;
+            CaptureFailureTitle.Text = status.last_error_trigger switch
+            {
+                "manual" => "单次抓取失败",
+                "hotkey" => "快捷键抓取失败",
+                "auto" => "持续抓取失败",
+                _ => "最近一次抓取失败"
+            };
+            CaptureSummary.Text = status.last_error_summary!.Trim().Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+            CaptureSummary.ScrollToHome();
+            CopyFailureButton.Content = "复制错误摘要";
+            UsageSteps.Visibility = Visibility.Collapsed;
+            CaptureFeedback.Visibility = Visibility.Visible;
+            if (_trayIcon != null) _trayIcon.Text = TrayTitle + " · " + CaptureFailureTitle.Text;
+        }
+
+        private void ClearCaptureFeedback()
+        {
+            if (_lastFailureId == 0) return;
+            _lastFailureId = 0;
+            CaptureSummary.Clear();
+            CaptureFeedback.Visibility = Visibility.Collapsed;
+            UsageSteps.Visibility = Visibility.Visible;
+            if (_trayIcon != null) _trayIcon.Text = TrayTitle;
+        }
+
+        private void CopyFailure_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastFailureId == 0 || string.IsNullOrWhiteSpace(CaptureSummary.Text)) return;
+            try
+            {
+                Clipboard.SetText(CaptureSummary.Text);
+                CopyFailureButton.Content = "已复制";
+            }
+            catch (Exception)
+            {
+                CaptureSummary.Focus();
+                CaptureSummary.SelectAll();
+                CopyFailureButton.Content = "剪贴板忙，请按 Ctrl+C";
+            }
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateGameStatus();
-            if (!IsAdministrator())
-            {
-                var choice = MessageBox.Show(this,
-                    "读取游戏进程需要管理员权限。当前不是管理员运行，抓取会失败。\n\n是否以管理员身份重新启动本软件？",
-                    "需要管理员权限", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (choice == MessageBoxResult.Yes)
-                {
-                    RestartAsAdministrator();
-                    return;
-                }
-            }
+            EnsureTrayIcon();
+            _timer.Start();
             UpdateThemeButton();
             ShowAnnouncement();
-            await Task.Delay(600);
-            _ = CheckForUpdatesAsync(silent: true);
-        }
-
-        private async Task CheckForUpdatesAsync(bool silent)
-        {
-            if (_updateChecking) return;
-            _updateChecking = true;
-            try
-            {
-                var info = await UpdateChecker.CheckAsync();
-                if (info == null)
-                {
-                    if (!silent)
-                    {
-                        MessageBox.Show(this,
-                            "当前已是最新版本：" + UpdateChecker.CurrentVersion,
-                            "检查更新", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    return;
-                }
-                if (silent && string.Equals(info.Version, _lastPromptedUpdate, StringComparison.OrdinalIgnoreCase))
-                    return;
-                _lastPromptedUpdate = info.Version;
-                string? installZip = null;
-                var win = new UpdateWindow(info) { Owner = this };
-                win.InstallRequested += zip => { installZip = zip; win.Close(); };
-                win.ShowDialog();
-                if (!string.IsNullOrWhiteSpace(installZip))
-                    await InstallUpdateAsync(installZip!, info.Version);
-            }
-            catch (Exception ex)
-            {
-                AppendLog("检查更新失败：" + ex.Message);
-                if (!silent)
-                {
-                    MessageBox.Show(this,
-                        "检查更新失败：" + ex.Message + "\n\n请稍后重试，或直接打开 GitHub Releases 页面。",
-                        "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            }
-            finally
-            {
-                _updateChecking = false;
-            }
-        }
-
-        private async Task InstallUpdateAsync(string zipPath, string version)
-        {
-            try
-            {
-                if (!File.Exists(zipPath))
-                    throw new FileNotFoundException("更新包不存在", zipPath);
-
-                var tempRoot = Path.Combine(Path.GetTempPath(), "PetitPlanetUpdate", SafePathPart(version));
-                var extract = Path.Combine(tempRoot, "extract");
-                if (Directory.Exists(extract)) Directory.Delete(extract, true);
-                Directory.CreateDirectory(extract);
-                ZipFile.ExtractToDirectory(zipPath, extract);
-                var newExe = Path.Combine(extract, "PetitPlanetMap.exe");
-                if (!File.Exists(newExe))
-                    newExe = Path.Combine(extract, "星布谷地资源地图.exe");
-                if (!File.Exists(newExe))
-                    throw new InvalidOperationException("更新包内没有找到启动器，无法自动安装");
-
-                if (_serviceState != ServiceState.Stopped || _serverProcess != null)
-                    await StopServiceAsync(force: true);
-
-                // Prefer the ASCII entry executable after the update. A Chinese
-                // exe filename can fail to start on some Windows 11 machines.
-                var exe = Path.Combine(_root, "PetitPlanetMap.exe");
-                if (!File.Exists(exe) && !File.Exists(Path.Combine(extract, "PetitPlanetMap.exe")))
-                    exe = Process.GetCurrentProcess().MainModule!.FileName;
-                var oldPid = Process.GetCurrentProcess().Id;
-                var script = Path.Combine(tempRoot, "apply-update.ps1");
-                File.WriteAllText(script,
-                    "param([int]$WaitPid,[string]$Source,[string]$Dest,[string]$Exe,[string]$Zip)\r\n" +
-                    "$ErrorActionPreference='Stop'\r\n" +
-                    "$base=Split-Path -Parent $Source\r\n" +
-                    "$log=Join-Path $base 'install.log'\r\n" +
-                    "function Write-Log($m){ try{ Add-Content -LiteralPath $log -Value ((Get-Date -Format s)+' '+$m) }catch{} }\r\n" +
-                    "Write-Log 'start'\r\n" +
-                    "try {\r\n" +
-                    "  for($i=0;$i -lt 300;$i++){ if(-not (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)){ break }; Start-Sleep -Milliseconds 200 }\r\n" +
-                    "  Start-Sleep -Milliseconds 600\r\n" +
-                    "  $ok=$false\r\n" +
-                    "  for($attempt=0;$attempt -lt 40 -and -not $ok;$attempt++){\r\n" +
-                    "    try {\r\n" +
-                    "      Get-ChildItem -LiteralPath $Source -Force | Where-Object { $_.Name -ne 'state' } | ForEach-Object {\r\n" +
-                    "        $target=Join-Path $Dest $_.Name\r\n" +
-                    "        if(Test-Path -LiteralPath $target){ Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop }\r\n" +
-                    "        Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse -Force -ErrorAction Stop\r\n" +
-                    "      }\r\n" +
-                    "      $ok=$true\r\n" +
-                    "    } catch {\r\n" +
-                    "      Write-Log ('retry '+$_.Exception.Message)\r\n" +
-                    "      Start-Sleep -Milliseconds 500\r\n" +
-                    "    }\r\n" +
-                    "  }\r\n" +
-                    "  Write-Log ('copy='+$ok)\r\n" +
-                    "  if($ok){\r\n" +
-                    "    try { if(Test-Path -LiteralPath $Zip){ Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue } } catch {}\r\n" +
-                    "    try { Remove-Item -LiteralPath $Source -Recurse -Force -ErrorAction SilentlyContinue } catch {}\r\n" +
-                    "    Write-Log 'zip cleaned'\r\n" +
-                    "  }\r\n" +
-                    "} catch { Write-Log ('error '+$_.Exception.Message) }\r\n" +
-                    "try { Start-Process -FilePath $Exe -WorkingDirectory $Dest } catch { Write-Log ('launch '+$_.Exception.Message) }\r\n",
-                    Encoding.ASCII);
-
-                var args = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " + QuoteArg(script) +
-                           " -WaitPid " + oldPid +
-                           " -Source " + QuoteArg(extract) +
-                           " -Dest " + QuoteArg(_root) +
-                           " -Exe " + QuoteArg(exe) +
-                           " -Zip " + QuoteArg(zipPath);
-                var psi = new ProcessStartInfo("powershell.exe", args)
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                Process.Start(psi);
-                AppendLog("开始安装更新 " + version + "，程序将自动重启");
-                _allowClose = true;
-                Close();
-            }
-            catch (Exception ex)
-            {
-                AppendLog("安装更新失败：" + ex);
-                MessageBox.Show(this,
-                    "自动安装准备失败：" + ex.Message + "\n\n下载文件仍保留，可手动解压覆盖；state 缓存不会被删除。",
-                    "更新安装失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private static string SafePathPart(string value)
-        {
-            var v = (value ?? "").Trim().TrimStart('v', 'V');
-            foreach (var c in Path.GetInvalidFileNameChars()) v = v.Replace(c, '_');
-            return string.IsNullOrWhiteSpace(v) ? "latest" : v;
-        }
-
-        private static string QuoteArg(string value)
-        {
-            return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
         }
 
         private void ShowAnnouncement()
@@ -800,7 +598,7 @@ namespace ResourceMapLauncher
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (Root.ActualWidth > 0 && Root.ActualHeight > 0)
+            if (Root != null && Root.ActualWidth > 0 && Root.ActualHeight > 0)
                 Root.Clip = new RectangleGeometry(new Rect(0, 0, Root.ActualWidth, Root.ActualHeight), 16, 16);
         }
 
@@ -808,7 +606,10 @@ namespace ResourceMapLauncher
         {
             if (_allowClose) return;
             e.Cancel = true;
-            _ = ShowCloseChoiceAsync();
+            // Alt+F4 enters Closing before the choice dialog. Finish the
+            // cancelled native close before a choice can call Close again.
+            if (!_exiting && !_closeChoiceOpen)
+                Dispatcher.BeginInvoke(new Action(() => _ = ShowCloseChoiceAsync()));
         }
 
         private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -847,7 +648,7 @@ namespace ResourceMapLauncher
             _closeChoiceOpen = true;
             try
             {
-                var serviceRunning = _serviceState != ServiceState.Stopped || _serverProcess != null;
+                var serviceRunning = _serverProcess != null;
                 var dialog = new CloseChoiceWindow(serviceRunning) { Owner = this };
                 dialog.ShowDialog();
                 if (dialog.Result == CloseChoiceResult.MinimizeToTray)
@@ -863,6 +664,13 @@ namespace ResourceMapLauncher
 
         private void MinimizeToTray()
         {
+            if (_exiting || _startupWarningOpen) return;
+            EnsureTrayIcon();
+            if (_trayIcon == null)
+            {
+                WindowState = WindowState.Minimized;
+                return;
+            }
             try { _trayMenuWindow?.Close(); } catch { }
             try
             {
@@ -873,8 +681,7 @@ namespace ResourceMapLauncher
             }
             catch { }
             WindowState = WindowState.Normal;
-            EnsureTrayIcon();
-            if (_trayIcon != null) _trayIcon.Visible = true;
+            _trayIcon.Visible = true;
             ShowInTaskbar = false;
             Hide();
             AppendLog("已最小化到系统托盘");
@@ -882,6 +689,7 @@ namespace ResourceMapLauncher
 
         private void RestoreFromTray()
         {
+            if (_exiting || _startupWarningOpen || _closeChoiceOpen) return;
             try { _trayMenuWindow?.Close(); } catch { }
             ShowInTaskbar = true;
             Show();
@@ -891,20 +699,21 @@ namespace ResourceMapLauncher
 
         private void ShowTrayMenu()
         {
-            if (_exiting) return;
+            if (_exiting || _startupWarningOpen || _closeChoiceOpen) return;
             try { _trayMenuWindow?.Close(); } catch { }
-            var serviceRunning = _serviceState == ServiceState.Running || _serviceState == ServiceState.Starting;
+            var serviceRunning = CanUseService(_serverProcess);
             var busy = _busy || _serviceState == ServiceState.Starting || _serviceState == ServiceState.Stopping;
             var status = _serviceState switch
             {
-                ServiceState.Running => "服务运行中",
+                ServiceState.Running when !PrimaryButton.IsEnabled => "服务状态确认中",
+                ServiceState.Running => _lastFailureId > 0 ? "抓取失败 · 主界面可复制" : "服务运行中",
                 ServiceState.Starting => "服务启动中…",
                 ServiceState.Stopping => "服务停止中…",
                 ServiceState.Failed => "服务启动失败",
                 _ => "服务已停止"
             };
             var menu = new TrayMenuWindow(serviceRunning, busy, status,
-                () => OpenUrl(BaseUrl + "/"),
+                () => _ = OpenMapAsync(),
                 () =>
                 {
                     if (_serviceState == ServiceState.Running || _serviceState == ServiceState.Starting)
@@ -969,7 +778,7 @@ namespace ResourceMapLauncher
                 _trayIcon = new Forms.NotifyIcon
                 {
                     Icon = icon,
-                    Text = "星布谷地资源地图",
+                    Text = TrayTitle,
                     Visible = true
                 };
                 _trayIcon.DoubleClick += (_, __) => Dispatcher.InvokeAsync(RestoreFromTray);
@@ -999,7 +808,7 @@ namespace ResourceMapLauncher
             if (_busy) return;
             if (_serviceState == ServiceState.Running)
             {
-                OpenUrl(BaseUrl + "/");
+                await OpenMapAsync();
                 return;
             }
             await StartServiceAsync();
@@ -1023,7 +832,7 @@ namespace ResourceMapLauncher
                 try { _toolbox.Activate(); } catch { }
                 return;
             }
-            var win = new ToolboxWindow(_root, OpenSettings);
+            var win = new ToolboxWindow(_root, OpenSettings, GetServicePidAsync);
             _toolbox = win;
             var wasMinimized = WindowState == WindowState.Minimized;
             win.Closed += (_, __) =>
@@ -1047,7 +856,7 @@ namespace ResourceMapLauncher
                 try { _settings.Activate(); } catch { }
                 return;
             }
-            var win = new SettingsWindow(ShowAnnouncement, () => _ = CheckForUpdatesAsync(false), OpenHotkeySettings,
+            var win = new SettingsWindow(ShowAnnouncement, () => OpenUrl(LauncherEdition.RepositoryUrl), OpenHotkeySettings,
                 OpenLogFile, () => _ = ExportDiagnosticsAsync());
             _settings = win;
             try
@@ -1060,9 +869,7 @@ namespace ResourceMapLauncher
             win.Show();
         }
 
-        private void SourceButton_Click(object sender, RoutedEventArgs e) => OpenUrl(GithubUrl);
-
-        private void DonateButton_Click(object sender, RoutedEventArgs e) => OpenUrl(AfdianUrl);
+        private void SourceButton_Click(object sender, RoutedEventArgs e) => OpenUrl(LauncherEdition.RepositoryUrl);
 
         private void OpenLogButton_Click(object sender, RoutedEventArgs e) => OpenLogFile();
 
@@ -1070,16 +877,11 @@ namespace ResourceMapLauncher
         {
             try
             {
-                string statusJson = "";
-                try
-                {
-                    using var resp = await _http.GetAsync(BaseUrl + "/api/snapshot/status");
-                    if (resp.IsSuccessStatusCode) statusJson = await resp.Content.ReadAsStringAsync();
-                }
-                catch { }
+                var statusJson = (await ReadOwnedStatusAsync(_serverProcess))?.RawJson ?? "";
                 var path = await Task.Run(() => DiagnosticsExport.Export(_root, statusJson));
-                AppendLog("完整日志已导出：" + path);
-                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"")
+                if (_exiting) return;
+                AppendLog("已导出本地日志");
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + path + "\"")
                 {
                     UseShellExecute = true
                 });
@@ -1087,6 +889,7 @@ namespace ResourceMapLauncher
             catch (Exception ex)
             {
                 AppendLog("导出完整日志失败：" + ex);
+                if (_exiting) return;
                 MessageBox.Show(this, "导出完整日志失败：\n" + ex.Message, "完整日志", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -1101,7 +904,7 @@ namespace ResourceMapLauncher
                     File.WriteAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 日志文件已创建。{Environment.NewLine}");
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "notepad.exe",
+                    FileName = Path.Combine(Environment.SystemDirectory, "notepad.exe"),
                     Arguments = "\"" + path + "\"",
                     UseShellExecute = false
                 });
@@ -1141,9 +944,9 @@ namespace ResourceMapLauncher
 
             if (!found)
             {
-                // Some elevated/game processes can be filtered by the managed
-                // process helper. Toolhelp32 and tasklist are low-level fallbacks.
-                found = IsGameRunningByToolhelp() || IsGameRunningByTasklist() || IsGameWindowPresent();
+                // Avoid spawning a blocking tasklist process every two seconds
+                // when the game is closed. Both fallbacks are in-process.
+                found = IsGameRunningByToolhelp() || IsGameWindowPresent();
             }
 
             if (_lastGameFound != found)
@@ -1189,30 +992,6 @@ namespace ResourceMapLauncher
             catch { return false; }
         }
 
-        private static bool IsGameRunningByTasklist()
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "tasklist.exe",
-                    Arguments = "/FI \"IMAGENAME eq PetitPlanet.exe\" /FO CSV /NH",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                using (var p = Process.Start(psi))
-                {
-                    if (p == null) return false;
-                    var text = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(1800);
-                    return text.IndexOf("PetitPlanet.exe", StringComparison.OrdinalIgnoreCase) >= 0;
-                }
-            }
-            catch { return false; }
-        }
-
         private void OnThemeChanged()
         {
             Dispatcher.BeginInvoke(new Action(() =>
@@ -1226,7 +1005,11 @@ namespace ResourceMapLauncher
                 {
                     try { w.Close(); } catch { }
                 }
+                var hint = ServiceHint.Text;
+                var enabled = PrimaryButton.IsEnabled;
                 SetState(_serviceState);
+                ServiceHint.Text = hint;
+                PrimaryButton.IsEnabled = enabled;
             }));
         }
 
@@ -1250,33 +1033,37 @@ namespace ResourceMapLauncher
 
         private async void Timer_Tick(object? sender, EventArgs e)
         {
-            ThemeManager.SyncFromDisk();
-            UpdateThemeButton();
-            UpdateGameStatus();
-            if (_busy) return;
-            var healthy = await IsHealthyAsync();
-            if (healthy && _serviceState == ServiceState.Running)
-                await CheckCaptureErrorAsync();
-            if (healthy && _serviceState != ServiceState.Running)
-            {
-                if (_serviceState == ServiceState.Starting) return;
-                SetState(ServiceState.Running);
-            }
-            else if (!healthy && _serviceState == ServiceState.Running)
-            {
-                DisposeServerProcess();
-                SetState(ServiceState.Stopped);
-            }
-        }
-
-        private async Task<bool> IsHealthyAsync()
-        {
+            if (_polling || _exiting) return;
+            _polling = true;
             try
             {
-                using (var resp = await _http.GetAsync(BaseUrl + "/api/snapshot/status"))
-                    return resp.IsSuccessStatusCode;
+                ThemeManager.SyncFromDisk();
+                UpdateThemeButton();
+                UpdateGameStatus();
+                if (_busy || _serviceState != ServiceState.Running) return;
+                var process = _serverProcess;
+                var status = await ReadOwnedStatusAsync(process);
+                if (_busy || _exiting || !ReferenceEquals(process, _serverProcess)) return;
+                if (!OwnsLiveProcess(process))
+                {
+                    DisposeServerProcess();
+                    SetState(ServiceState.Stopped);
+                    ServiceHint.Text = "本地服务已结束，请重新启动服务。";
+                    return;
+                }
+                // A busy server can miss a poll. Never kill it or adopt another
+                // listener on the strength of a transient network result.
+                if (status == null)
+                {
+                    PrimaryButton.IsEnabled = false;
+                    ServiceHint.Text = "暂时无法确认服务状态，正在重试。";
+                    return;
+                }
+                if (!PrimaryButton.IsEnabled) SetState(ServiceState.Running);
+                ShowCaptureStatus(status);
             }
-            catch { return false; }
+            catch (Exception ex) { AppendLog("刷新服务状态失败：" + ex.Message); }
+            finally { _polling = false; }
         }
 
         private bool ConfirmStartupWarning()
@@ -1297,37 +1084,29 @@ namespace ResourceMapLauncher
 
         private async Task StartServiceAsync()
         {
-            if (_busy || _serviceState == ServiceState.Running) return;
-            if (!ConfirmStartupWarning()) return;
+            if (_busy || _exiting || _startupWarningOpen || _serverProcess != null) return;
+            if (!ConfirmStartupWarning() || _exiting) return;
             _busy = true;
             SetState(ServiceState.Starting);
-
             try
             {
-                if (await IsHealthyAsync())
+                if (!CheckInstallComplete()) return;
+                // Check for listener conflicts before spawning Python, without
+                // making an HTTP request to another installation or app.
+                var occupied = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+                    .Any(ep => ep.Port == 8791 && (ep.Address.Equals(IPAddress.Any) ||
+                        ep.Address.Equals(IPAddress.Loopback) || ep.Address.Equals(IPAddress.IPv6Any)));
+                if (occupied)
                 {
-                    _busy = false;
-                    SetState(ServiceState.Running);
+                    SetState(ServiceState.Failed);
+                    ServiceHint.Text = "8791 端口已占用。请先退出旧版地图或关闭占用该端口的程序，再重试。";
+                    AppendLog(ServiceHint.Text);
                     return;
                 }
-
-                if (!CheckInstallComplete())
-                {
-                    _busy = false;
-                    return;
-                }
-
-                var python = FindPython();
-                if (python != "python.exe" && !File.Exists(python))
-                {
-                    throw new FileNotFoundException("找不到内置 Python 运行时：" + python);
-                }
-
-                DisposeServerProcess();
                 var psi = new ProcessStartInfo
                 {
-                    FileName = python,
-                    Arguments = "-X utf8 snapshot_server.py 8791",
+                    FileName = Path.Combine(_root, "runtime", "python.exe"),
+                    Arguments = "-E -s -B -X utf8 snapshot_server.py 8791",
                     WorkingDirectory = _root,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -1336,88 +1115,82 @@ namespace ResourceMapLauncher
                     StandardOutputEncoding = new UTF8Encoding(false),
                     StandardErrorEncoding = new UTF8Encoding(false)
                 };
-                psi.EnvironmentVariables["PYTHONUTF8"] = "1";
-                psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+                psi.EnvironmentVariables["PP_ROOT"] = _root;
+                // A portable copy should not inherit another installation's
+                // forced profile, process ID or player identity.
+                foreach (var name in new[] { "PP_GAME_PROFILE", "PP_PLAYER_UID", "PETITPLANET_PID" })
+                    psi.EnvironmentVariables.Remove(name);
 
-                var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                AppendLog("启动本地服务：" + python + " -X utf8 snapshot_server.py 8791");
+                var process = new Process { StartInfo = psi };
+                _serverProcess = process;
+                AppendLog("启动本地服务：snapshot_server.py 8791");
                 process.OutputDataReceived += (_, args) => { if (args.Data != null) AppendLog("PY " + args.Data); };
                 process.ErrorDataReceived += (_, args) => { if (args.Data != null) AppendLog("PY-ERR " + args.Data); };
-                process.Start();
+                if (!process.Start()) throw new InvalidOperationException("无法启动本地服务进程");
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
-                _serverProcess = process;
+
+                var elapsed = Stopwatch.StartNew();
+                while (!_exiting && OwnsLiveProcess(process) && elapsed.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    await Task.Delay(200);
+                    if (_exiting) return;
+                    var status = await ReadOwnedStatusAsync(process);
+                    if (_exiting) return;
+                    if (status == null) continue;
+                    AppendLog("本地服务已就绪");
+                    SetState(ServiceState.Running);
+                    ShowCaptureStatus(status);
+                    return;
+                }
+                if (!_exiting) throw new InvalidOperationException("无法确认服务版本与本次启动的进程，请检查安装包或端口。");
             }
             catch (Exception ex)
             {
                 AppendLog("启动失败：" + ex.Message);
-                _busy = false;
                 DisposeServerProcess();
                 SetState(ServiceState.Failed);
-                return;
             }
-
-            var healthy = false;
-            for (var i = 0; i < 60; i++)
-            {
-                await Task.Delay(200);
-                if (await IsHealthyAsync()) { healthy = true; break; }
-                if (_serverProcess != null && _serverProcess.HasExited) break;
-            }
-            _busy = false;
-            if (healthy)
-            {
-                AppendLog("本地服务已就绪");
-                SetState(ServiceState.Running);
-            }
-            else
-            {
-                AppendLog("服务启动失败：请检查 8791 端口是否被占用，或查看 state/launcher.log。");
-                SetState(ServiceState.Failed);
-            }
+            finally { _busy = false; }
         }
 
         private async Task StopServiceAsync(bool force = false)
         {
-            if (_busy)
-            {
-                if (!force) return;
-                for (var i = 0; i < 70 && _busy; i++) await Task.Delay(150);
-            }
-
-            if (_serviceState == ServiceState.Stopped && _serverProcess == null) return;
+            if (_busy && !force) return;
+            while (_busy) await Task.Delay(100);
+            var process = _serverProcess;
+            if (process == null) return;
             _busy = true;
+            var shutdownClock = Stopwatch.StartNew();
             SetState(ServiceState.Stopping);
-
             try
             {
-                using (var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/shutdown"))
+                // A previous instance or a different service may now own this
+                // port. Only our own live process may receive the shutdown POST.
+                var status = await ReadOwnedStatusAsync(process);
+                if (status != null && OwnsLiveProcess(process))
                 {
-                    req.Headers.Add("X-PetitPlanet-Action", "1");
-                req.Headers.Add("X-PetitPlanet-Stop", "1");
-                    using (var resp = await _http.SendAsync(req)) { }
+                    using var req = LauncherEdition.Post("/api/shutdown", status.server_pid);
+                    req.Headers.Add("X-PetitPlanet-Stop", "1");
+                    // A capture may still be unwinding. Allow the service's
+                    // 12 + 2 second shutdown path to clean the map first.
+                    using var stopClient = LauncherEdition.CreateClient(20);
+                    using var response = await stopClient.SendAsync(req);
+                    if (!response.IsSuccessStatusCode)
+                        AppendLog("停止服务请求 HTTP " + (int)response.StatusCode);
                 }
             }
-            catch { }
-
-            for (var i = 0; i < 15; i++)
+            catch (Exception ex) { AppendLog("停止服务请求未完成：" + ex.Message); }
+            finally
             {
-                await Task.Delay(150);
-                if (!await IsHealthyAsync()) break;
+                // Another tab may already be stopping this same process.
+                // HTTP 202 acknowledges the request before cleanup completes.
+                while (OwnsLiveProcess(process) && shutdownClock.Elapsed < TimeSpan.FromSeconds(20))
+                    await Task.Delay(150);
+                if (ReferenceEquals(process, _serverProcess)) DisposeServerProcess();
+                SetState(ServiceState.Stopped);
+                _busy = false;
             }
-
-            try
-            {
-                if (_serverProcess != null)
-                {
-                    if (!_serverProcess.HasExited && !_serverProcess.WaitForExit(1200))
-                        KillProcessTree(_serverProcess);
-                }
-            }
-            catch { }
-            DisposeServerProcess();
-            _busy = false;
-            SetState(ServiceState.Stopped);
         }
 
         private static void KillProcessTree(Process process)
@@ -1427,7 +1200,7 @@ namespace ResourceMapLauncher
             {
                 if (!process.HasExited)
                 {
-                    using (var killer = Process.Start(new ProcessStartInfo("taskkill",
+                    using (var killer = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
                                "/PID " + process.Id + " /T /F")
                            { UseShellExecute = false, CreateNoWindow = true }))
                     {
@@ -1456,7 +1229,7 @@ namespace ResourceMapLauncher
         private async Task RequestExitAsync()
         {
             if (_exiting) return;
-            var shouldStop = _serviceState != ServiceState.Stopped || _serverProcess != null;
+            var shouldStop = _serverProcess != null;
             if (shouldStop)
             {
                 var result = MessageBox.Show(this,
@@ -1473,16 +1246,15 @@ namespace ResourceMapLauncher
             _exiting = true;
             try
             {
-                if (_serviceState != ServiceState.Stopped || _serverProcess != null)
-                    await StopServiceAsync(force: true);
+                _timer.Stop();
+                if (_serverProcess != null) await StopServiceAsync(force: true);
                 foreach (var window in Application.Current.Windows.Cast<Window>().Where(w => !ReferenceEquals(w, this)).ToList())
                 {
                     try { window.Close(); } catch { }
                 }
-                _allowClose = true;
-                Close();
             }
-            catch
+            catch (Exception ex) { AppendLog("退出时清理窗口失败：" + ex.Message); }
+            finally
             {
                 _allowClose = true;
                 Close();
@@ -1492,6 +1264,7 @@ namespace ResourceMapLauncher
         private void SetState(ServiceState state)
         {
             _serviceState = state;
+            if (state == ServiceState.Stopped || state == ServiceState.Starting) ClearCaptureFeedback();
             switch (state)
             {
                 case ServiceState.Stopped:
@@ -1601,7 +1374,6 @@ namespace ResourceMapLauncher
         [DataMember(Name = "on")] public bool on { get; set; }
         [DataMember(Name = "interval")] public double interval { get; set; }
         [DataMember(Name = "capturing")] public bool capturing { get; set; }
-        [DataMember(Name = "last_capture")] public double? last_capture { get; set; }
     }
 }
 
@@ -1610,10 +1382,13 @@ namespace ResourceMapLauncher
     [DataContract]
     public class SnapshotStatusDto
     {
+        internal string? RawJson { get; set; }
         [DataMember(Name = "ok")] public bool ok { get; set; }
-        [DataMember(Name = "last_error")] public string? last_error { get; set; }
-        [DataMember(Name = "last_error_kind")] public string? last_error_kind { get; set; }
-        [DataMember(Name = "last_capture")] public double? last_capture { get; set; }
+        [DataMember(Name = "edition")] public string? edition { get; set; }
+        [DataMember(Name = "server_pid")] public int server_pid { get; set; }
+        [DataMember(Name = "last_error_summary")] public string? last_error_summary { get; set; }
+        [DataMember(Name = "last_error_id")] public long last_error_id { get; set; }
+        [DataMember(Name = "last_error_trigger")] public string? last_error_trigger { get; set; }
         [DataMember(Name = "capturing")] public bool capturing { get; set; }
     }
 }

@@ -79,9 +79,9 @@
             <TextBlock Text="启动器设置" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}" Margin="0,2,0,2"/>
             <StackPanel Orientation="Horizontal">
               <Border Background="{DynamicResource B_E9F1DC}" BorderBrush="{DynamicResource E_C9DAB0}" BorderThickness="1" CornerRadius="9" Padding="8,2">
-                <TextBlock Text="v1.1.0" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
+                <TextBlock Text="A770 维护版 v1.1.0.1" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource T_4D6D37}"/>
               </Border>
-              <TextBlock Text="公告、更新、快捷键与日志" FontSize="10" Foreground="{DynamicResource T_8B7454}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock Text="公告、源码、快捷键与日志" FontSize="10" Foreground="{DynamicResource T_8B7454}" Margin="8,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
           </StackPanel>
           <Button Grid.Column="2" Style="{StaticResource CloseStyle}" Click="Close_Click" VerticalAlignment="Top">
@@ -122,10 +122,10 @@
                     <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource T_6F5637}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
                   <StackPanel Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center">
-                    <TextBlock Text="检查更新" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
-                    <TextBlock Text="检查 GitHub 上是否有新版本" FontSize="10.5" Foreground="{DynamicResource T_8B7454}" Margin="0,3,0,0"/>
+                    <TextBlock Text="维护版仓库" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
+                    <TextBlock Text="在浏览器打开 GitHub，由你手动查看源码与发布记录" FontSize="10.5" Foreground="{DynamicResource T_8B7454}" Margin="0,3,0,0"/>
                   </StackPanel>
-                  <Button Grid.Column="2" Style="{StaticResource ActionStyle}" Content="检查" Click="Update_Click" VerticalAlignment="Center"/>
+                  <Button Grid.Column="2" Style="{StaticResource ActionStyle}" Content="打开" Click="Repository_Click" VerticalAlignment="Center"/>
                 </Grid>
               </Border>
               <Border Style="{StaticResource RowStyle}">
@@ -173,8 +173,8 @@
                     <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource T_6F5637}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
                   <StackPanel Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center">
-                    <TextBlock Text="下载完整日志" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
-                    <TextBlock Text="导出启动器、服务与诊断信息的完整日志包" FontSize="10.5" Foreground="{DynamicResource T_8B7454}" Margin="0,3,0,0"/>
+                    <TextBlock Text="导出本地日志" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource T_3F2E1C}"/>
+                    <TextBlock Text="包含设备、路径和抓取记录，仅保存在本机，分享前请检查" FontSize="10.5" Foreground="{DynamicResource T_8B7454}" Margin="0,3,0,0"/>
                   </StackPanel>
                   <Button Grid.Column="2" Style="{StaticResource ActionStyle}" Content="导出" Click="Diagnostics_Click" VerticalAlignment="Center"/>
                 </Grid>

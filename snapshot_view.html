@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>星布谷地 · 资源地图 v1.0.3</title>
+  <title>星布谷地 · 资源地图 v1.1.0.1 · A770 维护版</title>
   <style>
     :root { --bg:#f3ecd9; --panel:#fffaf0; --text:#4b3a28; --muted:#8b775c; --line:#e7d7b9; --soft:#f4ebd7; --red:#c13d2e; --green:#5f8f4e; --blue:#3d6f97; --gold:#d8a64c; --shadow:0 12px 32px rgba(96,72,38,.10); }
     * { box-sizing:border-box; }
@@ -60,11 +60,6 @@
     .announce-foot small { color:#9a805a; font-size:11.5px; line-height:1.5; }
     .announce-enter { border:1px solid #577b3d; background:#6f9550; color:#fffdf5; border-radius:999px; padding:9px 20px; font:700 13px "Microsoft YaHei UI","Trebuchet MS",sans-serif; cursor:pointer; white-space:nowrap; box-shadow:0 4px 12px rgba(86,113,62,.22); }
     .announce-enter:hover { background:#5f8443; }
-    .announce-links { display:flex; justify-content:flex-end; align-items:flex-start; gap:16px; padding:4px 4px 12px; }
-    .announce-link { display:flex; flex-direction:column; align-items:center; gap:5px; width:62px; color:#7b6548; text-decoration:none; font-size:11px; font-weight:700; line-height:1.2; }
-    .announce-link img { width:42px; height:42px; border-radius:50%; object-fit:contain; background:transparent; box-shadow:0 3px 9px rgba(96,72,38,.16); transition:transform .12s ease, box-shadow .12s ease; }
-    .announce-link:hover { color:#3f2e1c; }
-    .announce-link:hover img { transform:translateY(-1px); box-shadow:0 5px 13px rgba(96,72,38,.24); }
     @media (max-width:640px) { .announce-overlay { padding:12px; } .announce-head, .announce-body, .announce-foot { padding-left:16px; padding-right:16px; } .announce-notes { grid-template-columns:1fr; } .announce-foot { align-items:flex-start; flex-direction:column; } }
     button.monitor { font:inherit; cursor:pointer; }
     button.monitor.on { color:#fff; background:#4f9a4b; border-color:#3f863f; box-shadow:0 2px 8px rgba(58,120,58,.25); }
@@ -110,7 +105,8 @@
     .map-label.otherplayer { fill:#315f8b; }
     .map-label.reef { fill:#7a5a3f; }
     .map-label.mango { fill:#1b6b2e; }
-    aside { position:fixed; top:84px; right:16px; bottom:92px; width:312px; z-index:20; overflow-y:auto; display:grid; gap:14px; align-content:start; padding:0 4px 4px 0; }
+    aside { position:fixed; top:var(--head-height,84px); right:16px; bottom:92px; width:312px; z-index:20; display:flex; flex-direction:column; pointer-events:none; gap:10px; }
+    .sidebar-cards { overflow-y:auto; display:grid; gap:14px; align-content:start; padding:0 4px 4px 0; pointer-events:auto; }
     .card { background:rgba(255,250,238,.93); border:1px solid #ead9b8; border-radius:22px; padding:15px; box-shadow:0 9px 26px rgba(96,72,38,.07); }
     .card h2 { font-size:16px; margin:0 0 10px; font-weight:700; color:#4a3521; display:flex; align-items:center; gap:6px; }
     .card h2 small { color:var(--muted); font-weight:400; font-size:12px; margin-left:2px; }
@@ -239,8 +235,8 @@
     @media (max-width:1100px) { .notice-panel { right:10px; width:280px; } .map-compass { left:18px; top:84px; width:86px; height:86px; } .compass-hint { left:18px; top:174px; } }
     @media (max-width:760px) { .notice-panel { right:10px; bottom:10px; width:min(300px,calc(100vw - 20px)); } .map-compass { left:14px; top:74px; width:78px; height:78px; } .compass-hint { left:14px; top:154px; font-size:9px; } }
     .ent { cursor:pointer; }
-    @media (max-width:1100px) { .head { padding:10px 12px 14px; } h1 { font-size:23px; } .brand-ico { width:42px; height:38px; } .map-who { top:72px; } aside { width:280px; top:72px; right:10px; bottom:86px; } .bottom-bar { left:10px; right:318px; } .bottom-bar .map-hint { display:none; } }
-    @media (max-width:760px) { aside { display:none; } .bottom-bar { right:320px; } .map-who { display:none; } }
+    @media (max-width:1100px) { .head { padding:10px 12px 14px; } h1 { font-size:23px; } .brand-ico { width:42px; height:38px; } .map-who { top:72px; } aside { width:280px; right:10px; bottom:86px; } .bottom-bar { left:10px; right:318px; } .bottom-bar .map-hint { display:none; } }
+    @media (max-width:760px) { aside { width:min(360px,calc(100vw - 20px)); } .sidebar-cards { display:none; } .bottom-bar { right:10px; } .map-who { display:none; } }
 
 
     /* Day/night theme. Light is the original cream map; dark keeps terrain
@@ -316,9 +312,6 @@
     html[data-theme="dark"] .announce-github { background:#16343d; border-color:#315864; color:#b9cdd1; }
     html[data-theme="dark"] .announce-kicker, html[data-theme="dark"] .announce-meta { color:#9db6ba; }
     html[data-theme="dark"] .announce-mark { background:#1a3b42; border-color:#315864; }
-    html[data-theme="dark"] .announce-link { color:#b8ccd0; }
-    html[data-theme="dark"] .announce-link:hover { color:#edf5f5; }
-    html[data-theme="dark"] .announce-link img { background:transparent; }
     html[data-theme="dark"] .rainbow-banner { color:#e9f2f2; }
     html[data-theme="dark"] aside *,
     html[data-theme="dark"] aside *::before,
@@ -339,6 +332,78 @@
     html[data-theme="dark"] .tip.card,
     html[data-theme="dark"] .rainbow-banner { box-shadow:none !important; }
     html[data-theme="dark"] .map-compass { filter:none !important; }
+
+    /* Keep the map controls and status cards clear of a wrapping header. */
+    :root { --map-top:var(--head-height,84px); --bar-space:0px; }
+    .head { row-gap:7px; }
+    .controls { flex:1 1 auto; }
+    @media (min-width:1101px) and (max-width:1480px) {
+      .head { column-gap:10px; padding-inline:16px; }
+      h1 { font-size:26px; }
+      .controls { gap:6px; }
+      .controls .pill, .controls select { padding-inline:10px; }
+    }
+    .map-compass, .view-unlock { top:var(--map-top); }
+    .compass-hint { top:calc(var(--map-top) + 98px); }
+    .rainbow-banner { top:var(--map-top); max-width:min(680px,calc(100vw - 700px)); }
+    .notice-panel { bottom:calc(var(--bar-space) + 14px); max-height:calc(100vh - var(--head-height,84px) - var(--feedback-space,0px) - var(--bar-space) - 18px); }
+    .notice-list { min-height:0; }
+    .bottom-bar.folded { right:auto; min-height:0; padding:0; border-radius:18px; }
+    .bottom-bar.folded > :not(#mapBarToggle) { display:none; }
+    #mapBarToggle { display:flex; align-items:center; justify-content:center; gap:4px; flex:none; min-height:34px; padding:0 10px; border:0; border-radius:17px; color:var(--text); background:rgba(174,122,45,.12); font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
+    #mapBarToggle:hover { background:rgba(174,122,45,.24); }
+    html[data-theme="dark"] #mapBarToggle { background:rgba(115,190,202,.15); }
+    html[data-theme="dark"] #mapBarToggle:hover { background:rgba(115,190,202,.28); }
+    .bottom-bar.folded #mapBarToggle svg { transform:rotate(180deg); }
+    @media (max-width:1100px) {
+      .bottom-bar { flex-wrap:wrap; }
+      .mouse-mode { margin-left:auto; }
+      .compass-hint { top:calc(var(--map-top) + 90px); }
+      .rainbow-banner { left:180px; transform:none; max-width:calc(100vw - 500px); }
+    }
+    @media (max-width:760px) {
+      :root { --map-top:calc(var(--head-height,84px) + var(--feedback-space,0px)); --bar-space:calc(var(--bar-height,58px) + 10px); }
+      .head { padding:8px 10px; }
+      .controls { justify-content:flex-start; gap:5px; }
+      .controls .pill, .controls select { padding-inline:9px; }
+      .bottom-bar { gap:6px; padding:7px; }
+      .bottom-bar .map-tools { flex-wrap:wrap; gap:4px; }
+      .compass-hint { top:calc(var(--map-top) + 80px); }
+      .rainbow-banner { max-width:calc(100vw - 190px); }
+      aside { bottom:calc(var(--bar-space) + 14px); }
+    }
+    @media (max-width:520px) {
+      .brand { gap:7px; }
+      .brand-ico { width:32px; height:30px; }
+      h1 { font-size:18px; gap:4px; }
+      h1 .title-version, .sub { font-size:11px; }
+      .bottom-bar .map-tools { order:1; flex:1 0 100%; justify-content:space-between; }
+    }
+
+    #autoCaptureBtn.on { position:relative; overflow:hidden; padding-bottom:9px; min-width:172px; font-variant-numeric:tabular-nums; }
+    html[data-theme="dark"] #autoCaptureBtn.on { color:#f3fff5; background:#316449; border-color:#659d72; }
+    @media (min-width:761px) { #autoCaptureBtn.on { min-width:224px; } }
+    #autoCaptureBtn.on::before, #autoCaptureBtn.on::after { content:""; position:absolute; bottom:4px; left:10%; width:80%; height:3px; border-radius:3px; background:currentColor; opacity:.28; }
+    #autoCaptureBtn.on::after { opacity:1; transform-origin:left; transform:scaleX(var(--done,0)); }
+    #autoCaptureBtn.on.running::after { width:28%; animation:mapSweep 1s ease-in-out infinite alternate; }
+    @keyframes mapSweep { from { transform:translateX(0); } to { transform:translateX(185%); } }
+    @media (prefers-reduced-motion:reduce) { #autoCaptureBtn.on.running::after { animation:none; transform:none; } }
+
+    /* Outside the scrolling filters, so the last failure remains easy to find. */
+    #captureFeedback:not([hidden]) { pointer-events:auto; display:flex; flex-direction:column; flex:none; max-height:100%; gap:8px; overflow:auto; background:var(--panel); color:var(--text); border:1px solid var(--line); border-left:4px solid var(--red); padding:10px 12px; border-radius:16px; box-shadow:var(--shadow); }
+    .feedback-head, .feedback-actions { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+    .feedback-head strong { color:var(--red); }
+    #captureSummary { margin:0; min-height:1.6em; max-height:min(22vh,13em); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.6; user-select:all; }
+    #captureFeedback button { cursor:pointer; padding:5px 10px; border-radius:16px; font:inherit; font-size:12px; font-weight:bold; white-space:nowrap; }
+    #feedbackClose { background:transparent; color:var(--text); border:1px solid var(--line); }
+    #feedbackClose:hover { background:var(--soft); }
+    #feedbackCopy { background:#51793e; color:white; border:1px solid #426231; }
+    #feedbackCopy:hover { background:#406330; }
+    #feedbackCopyStatus { font-size:12px; line-height:1.4; }
+    .announce-meta { flex-wrap:wrap; }
+    .announce-note a { color:#356f52; }
+    html[data-theme="dark"] .announce-note a, html[data-theme="dark"] .announce-github a { color:#afe4ca; }
+    .announce-note strong { color:var(--red); }
   </style>
 </head>
 <body>
@@ -533,18 +598,25 @@
       <div class="brand">
         <svg class="brand-ico" viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg>
         <div>
-          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0</span></h1>
+          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.1 · A770 维护版</span></h1>
           <p class="sub" id="subtitle">北京时间 — | — 个有效实体 | — 个有效生物</p>
         </div>
       </div>
       <div class="controls">
         <button class="pill stop" id="stopServerBtn" type="button" title="停止本地服务并退出后台进程">停止服务</button>
         <button class="pill monitor" id="monitorBtn" type="button">单次抓取</button>
-        <button class="pill monitor" id="autoCaptureBtn" type="button" title="自动抓取在每次抓取时会造成游戏轻微卡顿0.3-1秒！">持续抓取</button>
-        <select id="captureInterval" title="自动抓取在每次抓取时会造成游戏轻微卡顿0.3-1秒！">
+        <button class="pill monitor" id="autoCaptureBtn" type="button" title="抓取时游戏可能短暂卡顿，增大间隔可减少抓取次数">持续抓取</button>
+        <select id="captureInterval" aria-label="持续抓取间隔" title="抓取时游戏可能短暂卡顿，增大间隔可减少抓取次数">
           <option value="5">5 秒</option>
           <option value="10" selected>10 秒</option>
           <option value="15">15 秒</option>
+          <option value="20">20 秒</option>
+          <option value="25">25 秒</option>
+          <option value="30">30 秒</option>
+          <option value="45">45 秒</option>
+          <option value="60">60 秒</option>
+          <option value="90">90 秒</option>
+          <option value="120">120 秒</option>
         </select>
         <select id="extentSelect" title="地图视角">
           <option value="main" selected>全岛视角</option>
@@ -571,6 +643,18 @@
         </div>
       </section>
       <aside>
+        <section id="captureFeedback" hidden aria-labelledby="feedbackTitle">
+          <div class="feedback-head">
+            <strong id="feedbackTitle"></strong>
+            <button type="button" id="feedbackClose" aria-label="关闭抓取提示">关闭</button>
+          </div>
+          <p id="captureSummary" role="status" aria-live="polite"></p>
+          <div class="feedback-actions">
+            <button type="button" id="feedbackCopy">复制简短结果</button>
+            <span id="feedbackCopyStatus" role="status"></span>
+          </div>
+        </section>
+        <div class="sidebar-cards">
         <section class="card bio-card">
           <h2><svg class="h-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-creature"/></svg>生物 <small>点选筛选</small><button type="button" id="bioReset" class="legend-reset" title="重置生物筛选">重置</button></h2>
           <div class="bio-row"><span class="bio-label">类型</span><div id="bioTypes" class="bio-chips"></div></div>
@@ -602,6 +686,7 @@
           <h2><svg class="h-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ui-selected"/></svg>选中对象</h2>
           <div id="detailBody" class="empty">鼠标悬停看名称与状态，点击实体查看详情。</div>
         </section>
+        </div>
       </aside>
 
       <div id="mapCompass" class="map-compass" title="地图朝向 · 点击方位锁定视角" role="group" aria-label="地图方向，点击方位锁定视角"></div>
@@ -613,7 +698,11 @@
       </div>
 
       <div class="bottom-bar">
-<div class="map-tools" role="toolbar" aria-label="地图视角">
+        <button id="mapBarToggle" type="button" aria-controls="mapBarTools mapBarHint mapBarMouse" aria-expanded="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>收起</span>
+        </button>
+        <div class="map-tools" id="mapBarTools" role="toolbar" aria-label="地图视角">
             <button type="button" id="rotLeft" title="向左旋转视角（以视角中心为轴）" aria-label="向左旋转">↺</button>
             <button type="button" id="rotRight" title="向右旋转视角（以视角中心为轴）" aria-label="向右旋转">↻</button>
             <button type="button" id="tiltUp" title="视角更陡（接近俯视，以视角中心为轴）" aria-label="俯仰加">⌃</button>
@@ -622,8 +711,8 @@
             <button type="button" id="zoomOut" title="缩小" aria-label="缩小">－</button>
             <button type="button" id="resetView" title="重置视角" aria-label="重置视角">⌂</button>
           </div>
-<div class="map-hint">左键拖动：以视角中心旋转 · 滚轮：缩放 · 右键或 Shift+左键：平移</div>
-<div class="mouse-mode" title="鼠标操作模式">
+        <div class="map-hint" id="mapBarHint">左键拖动：以视角中心旋转 · 滚轮：缩放 · 右键或 Shift+左键：平移</div>
+        <div class="mouse-mode" id="mapBarMouse" title="鼠标操作模式">
         <span class="mouse-mode-label">鼠标模式</span>
         <button type="button" id="mouseModeToggle" class="mouse-mode-switch" role="switch" aria-checked="false" aria-label="切换鼠标操作模式：原生 / 游戏">
           <span class="mm-opt mm-native">原生</span>
@@ -634,6 +723,11 @@
       </div>
     </div>
   </main>
+  <section id="serviceNotice" class="card" role="status" hidden style="margin:24px auto;width:min(92%,480px)">
+    <h2 id="serviceTitle"></h2>
+    <p id="serviceMessage"></p>
+    <button type="button" class="announce-enter" id="reloadMap" hidden>刷新页面</button>
+  </section>
   <div id="tip" class="tip hidden"></div>
   <div id="pin" class="tip card hidden"></div>
 
@@ -644,43 +738,37 @@
         <div>
           <div class="announce-kicker">使用前请阅读</div>
           <h2 id="announceTitle">星布谷地 · 资源地图</h2>
-          <div class="announce-meta"><span class="announce-version" id="announceVersion">v1.1.0</span><span>本地快照版</span></div>
+          <div class="announce-meta"><span class="announce-version" id="announceVersion">v1.1.0.1 · A770 维护版</span><span>非官方个人维护 · 本地快照</span></div>
         </div>
       </div>
       <div class="announce-body">
-        <div class="announce-github">源码地址：<a id="announceGithub" href="https://github.com/WeskNissenFOX/petitplanet-resource-map" target="_blank" rel="noopener">https://github.com/WeskNissenFOX/petitplanet-resource-map</a></div>
+        <div class="announce-github">
+          <a id="announceGithub" href="https://github.com/cc1973874148-ctrl/petitplanet-resource-map" target="_blank" rel="noopener noreferrer">A770 维护版源码（含地图页面）</a><br>
+          基于 <a href="https://github.com/WeskNissenFOX/petitplanet-resource-map" target="_blank" rel="noopener noreferrer">WeskNissenFOX 与原项目贡献者</a> 的 v1.1.0 版本修改。
+        </div>
         <div class="announce-item stop">
           <div class="ai-icon">!</div>
-          <div><div class="ai-title">关闭网页不会停止后台服务</div><p>请点击页面顶部的“停止服务”，或在软件主界面点击“停止服务”/退出软件。后台进程退出后，才算完全停止运行。停止服务会清空地图、实体、地形、UID、发现/指针、图鉴和抓取记录等抓取缓存，下次需要重新抓取；结构诊断报告（schema-audit.json、schema-types.json、capture-analysis.json）会保留，它们不是完整地图快照。</p></div>
+          <div><div class="ai-title">关闭网页不会停止后台服务</div><p>请在页面顶部或启动器中点击“停止服务”，也可以退出启动器。后台进程退出后，服务才完全停止。停服会清理地图、实体、地形和 UID 等临时缓存。下次使用时需要重新抓取。图鉴星级进度和本地结构报告会保留。</p></div>
         </div>
         <div class="announce-item capture">
           <div class="ai-icon">↻</div>
-          <div><div class="ai-title">持续抓取会造成游戏卡顿</div><p>“持续抓取”会周期性触发外部 PSS 快照，可能造成 0.3–1 秒的卡顿；建议优先使用“单次抓取”，只在需要观察变化时开启持续抓取。</p></div>
+          <div><div class="ai-title">持续抓取会造成游戏卡顿</div><p>“持续抓取”会周期性触发外部 PSS 快照，可能造成 0.3–1 秒的卡顿。建议优先使用“单次抓取”，只在需要观察变化时开启持续抓取。</p></div>
         </div>
         <div class="announce-notes">
-          <div class="announce-note"><b>首次使用</b>：点击“单次抓取”，自动校验游戏进程身份并识别 UID，重建当前账号的星球地形；发布包不携带任何人的地形或实体缓存。</div>
-          <div class="announce-note"><b>运行条件</b>：Windows 10/11 64 位；游戏已启动并进入岛屿世界；游戏更新后内存偏移可能失效。</div>
-          <div class="announce-note"><b>本地运行</b>：抓取服务仅监听 127.0.0.1；启动器会访问 GitHub Releases 检查更新，不上传本地抓取数据；点击下载链接会由浏览器访问外部网站。</div>
-          <div class="announce-note"><b>外部读取</b>：通过 Windows PSS 外部快照读取，不注入 DLL、不写游戏内存；<strong style="color:#8b3e2c">读取游戏进程可能违反游戏服务条款，存在账号或封号风险，请自行评估并承担。</strong></div>
-          <div class="announce-note"><b>其他玩家星球 / 星海小岛</b>：前往其他玩家星球或星海旅行小岛后重新点击“单次抓取”，会自动识别当前世界并重建该处地形与资源。星海小岛使用独立 TGrid 原点；返回主星球时再次抓取即可。</div>
-          <div class="announce-note"><b>多人地图</b>：抓取结果会包含同地图其他玩家的信息；分享截图或数据前请自行检查。</div>
-          <div class="announce-note"><b>免费、源码公开与赞助声明</b>：本工具免费发布，源码公开，为独立非商业项目；不销售软件或服务，所有功能免费开放。欢迎自愿赞助支持项目维护：<a href="https://afdian.com/a/WNF074" target="_blank" rel="noopener" style="color:#356f52;font-weight:700">爱发电</a>。赞助不意味着购买软件或服务，不提供付费内容、优先支持或商业授权，也不影响下载、功能与更新。禁止任何形式的付费售卖或商业分发。</div>
-          <div class="announce-note"><b>开发中声明</b>：本软件仍在持续完善中，可能存在任何形式的 Bug、卡顿或数据识别错误；欢迎反馈或提交问题，敬请谅解。</div>
-          <div class="announce-note"><b>非官方工具</b>：与游戏官方无关联；图标、模型等素材的权利归各自权利人所有。</div>
-        </div>
-        <div class="announce-links" aria-label="项目链接">
-          <a class="announce-link" href="https://afdian.com/a/WNF074" target="_blank" rel="noopener" aria-label="爱发电">
-            <img src="/map-assets/afdian.png" alt="">
-            <span>爱发电</span>
-          </a>
-          <a class="announce-link" href="https://github.com/WeskNissenFOX/petitplanet-resource-map" target="_blank" rel="noopener" aria-label="GitHub 项目主页">
-            <img src="/map-assets/github.png" alt="">
-            <span>GitHub</span>
-          </a>
+          <div class="announce-note"><b>首次使用</b>　点击“单次抓取”，自动校验游戏进程身份并识别 UID，重建当前账号的星球地形。发布包不携带任何人的地形或实体缓存。</div>
+          <div class="announce-note"><b>运行条件</b>　Windows 10/11 64 位。游戏已启动并进入岛屿世界。游戏更新后内存偏移可能失效。</div>
+          <div class="announce-note"><b>本地运行</b>　抓取服务仅监听 127.0.0.1。本维护版不会自动检查上游更新，也不会上传抓取数据。点击项目链接会打开外部网站。</div>
+          <div class="announce-note"><b>抓取失败时</b>　点击提示中的“复制简短结果”，即可分享简短说明。无需另外运行诊断工具。</div>
+          <div class="announce-note"><b>外部读取</b>　通过 Windows PSS 外部快照读取，不注入 DLL、不写游戏内存。<strong>读取游戏进程可能违反游戏服务条款，存在账号或封号风险，请自行评估并承担。</strong></div>
+          <div class="announce-note"><b>其他玩家星球 / 星海小岛</b>　前往其他玩家星球或星海旅行小岛后重新点击“单次抓取”，会自动识别当前世界并重建该处地形与资源。星海小岛使用独立 TGrid 原点。返回主星球时再次抓取即可。</div>
+          <div class="announce-note"><b>多人地图</b>　抓取结果会包含同地图其他玩家的信息。分享截图或数据前请自行检查。</div>
+          <div class="announce-note"><b>免费与非商业使用</b>　本工具免费发布，源码公开，禁止付费售卖或商业分发。原作者的<a href="https://afdian.com/a/WNF074" target="_blank" rel="noopener noreferrer">自愿赞助页</a>由原作者维护。赞助不影响下载、功能或更新，也不提供付费内容、优先支持或商业授权。</div>
+          <div class="announce-note"><b>开发中声明</b>　本软件仍在持续完善中，可能存在任何形式的 Bug、卡顿或数据识别错误。欢迎反馈或提交问题，敬请谅解。</div>
+          <div class="announce-note"><b>非官方工具</b>　与游戏官方无关联。图标、模型等素材的权利归各自权利人所有。</div>
         </div>
       </div>
       <div class="announce-foot">
-        <small>点击“进入地图”继续使用；每次打开页面都会显示本公告。</small>
+        <small>每次打开页面都会显示本公告。</small>
         <button class="announce-enter" id="announceClose" type="button">我知道了，进入地图</button>
       </div>
     </div>
@@ -688,8 +776,8 @@
 
   <script src="/map-assets/vendor/three.min.js"></script>
   <script>
-const APP_VERSION="v1.1.0";
-const GITHUB_URL="https://github.com/WeskNissenFOX/petitplanet-resource-map";
+const APP_VERSION="v1.1.0.1";
+const APP_EDITION=APP_VERSION+" · A770 维护版";
 const KIND_ICON = { tree:"ic-tree", bush:"ic-bush", grass:"ic-grass", flower:"ic-flower", crop:"ic-crop", mushroom:"ic-mushroom", seaplant:"ic-seaplant", coral:"ic-seaplant", duckweed:"ic-duckweed", reef:"ic-reef", reefhole:"ic-reef-hole", shell:"ic-shell", mineral:"ic-ore", item:"ic-item", collectible:"ic-collectible", facility:"ic-gameplay", snowball:"ic-snowball", snowman:"ic-snowman", soilpile:"ic-soilpile", fish:"ic-fish", insect:"ic-insect", beach:"ic-beach", creature:"ic-creature", building:"ic-building", furniture:"ic-furniture", chest:"ic-chest", signpost:"ic-signpost", gameplay:"ic-gameplay", boat:"ic-boat", npc:"ic-npc", otherplayer:"ic-player", scene:"ic-scene", mesh:"ic-mesh", other:"ic-other", unknown:"ic-other", player:"ic-player" };
 const KIND_LABEL = { tree:"树木", bush:"灌木", grass:"草丛", flower:"花卉", crop:"农作物", mushroom:"菌类", seaplant:"海生植物", coral:"海底珊瑚", duckweed:"浮水植物", reef:"大礁石", reefhole:"礁石洞", shell:"贝壳", mineral:"矿物", item:"物品", collectible:"收集物", facility:"设施", fish:"鱼类", insect:"昆虫", beach:"海滩生物", creature:"其他生物", building:"建筑", furniture:"家具", chest:"箱子", gameplay:"玩法设施", boat:"船只", npc:"NPC/角色", otherplayer:"其他玩家", scene:"场景", mesh:"模型", other:"其他", unknown:"未知", player:"玩家" };
 const KIND_COLOR = { tree:"#3f8f57", bush:"#5a9f4a", grass:"#68a955", flower:"#e85fa0", crop:"#b7a23c", mushroom:"#b0714a", seaplant:"#3a9d8f", coral:"#c77f8f", duckweed:"#6fb56c", reef:"#b48a6a", reefhole:"#46505b", shell:"#e8a6c0", mineral:"#7a7f8c", item:"#6c8fb5", collectible:"#d7a64a", facility:"#e0a63a", fish:"#2f7fd0", insect:"#7a5a2e", beach:"#d9792e", creature:"#9b8a2f", building:"#d9a85c", furniture:"#b07a4a", chest:"#b07a4a", gameplay:"#e0a63a", boat:"#4f86a6", npc:"#e08a3a", otherplayer:"#2f6fd6", scene:"#7f8fa6", mesh:"#7f8fa6", other:"#8a94a0", unknown:"#9aa3ad", player:"#d92b3a" };
@@ -4754,7 +4842,7 @@ document.addEventListener("mouseleave", ()=>{ state.pointer.inside=false; state.
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden){ navHeld.clear(); state.pointer.inside=false; state.hoverGuid=null; hideTip(); } });
 window.addEventListener("scroll", ()=>{ state.pointer.inside=false; state.hoverGuid=null; hideTip(); }, true);
 stage.addEventListener("pointerdown", ev=>{
-  if(ev.target.closest && ev.target.closest(".map-tools")) return;
+  if(ev.target.closest && ev.target.closest(".bottom-bar")) return;
   let mode=null;
   if(mouseMode==="game"){
     if(ev.button===2 && !ev.shiftKey) mode=isPlanMode() ? "pan" : "rotate";
@@ -4819,6 +4907,7 @@ function navKeyFromEvent(ev){
   return k.length===1 && "qewasdfczx".includes(k) ? k : "";
 }
 function navBlocked(ev){
+  if(state.sessionEnded) return true;
   if(document.body.classList.contains("announce-open")) return true;
   const t=ev && ev.target;
   if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||""))) return true;
@@ -4889,6 +4978,33 @@ $("tiltDown").addEventListener("click", ()=>{ rotateAroundViewCenter(0,-6*DEG); 
 $("zoomIn").addEventListener("click", ()=>{ cam.zoom=clamp(cam.zoom*1.25,1.2,42); redraw(); });
 $("zoomOut").addEventListener("click", ()=>{ cam.zoom=clamp(cam.zoom/1.25,1.2,42); redraw(); });
 $("resetView").addEventListener("click", resetView);
+(function(){
+  const toggle=$("mapBarToggle"), bar=toggle.parentElement;
+  const key="petitplanet.mapBar.folded";
+  function setFolded(folded){
+    bar.classList.toggle("folded",folded);
+    toggle.setAttribute("aria-expanded",String(!folded));
+    toggle.querySelector("span").textContent=folded?"展开":"收起";
+    toggle.title=folded?"展开地图操作栏":"收起地图操作栏";
+  }
+  let saved=false;
+  try{ saved=localStorage.getItem(key)==="1"; }catch(_){}
+  setFolded(saved);
+  toggle.addEventListener("click",()=>{
+    const folded=!bar.classList.contains("folded");
+    setFolded(folded);
+    try{ localStorage.setItem(key,folded?"1":"0"); }catch(_){}
+  });
+
+  const head=document.querySelector(".head"), feedback=$("captureFeedback");
+  const observer=new ResizeObserver(()=>{
+    const style=document.documentElement.style;
+    style.setProperty("--head-height",head.offsetHeight+"px");
+    style.setProperty("--bar-height",bar.offsetHeight+"px");
+    style.setProperty("--feedback-space",(feedback.hidden ? 0 : feedback.offsetHeight+10)+"px");
+  });
+  for(const element of [head,bar,feedback]) observer.observe(element);
+})();
 $("viewUnlock").addEventListener("click", unlockView);
 $("extentSelect").addEventListener("change", applyExtent);
 $("labelToggle").addEventListener("change", e=>{ state.labels=e.target.checked; if(state.data){ renderMap(); } });
@@ -4946,6 +5062,7 @@ function applyTheme(next, persist=true, notify=true){
     btn.title = theme === "dark" ? "切换到日间主题" : "切换到夜间主题";
   }
   applyThemeLighting();
+  state.mapKey=null;
   terrainKey="";
   if(state.meta) drawTerrain(true);
   if(state.data) render();
@@ -4961,6 +5078,7 @@ async function syncThemeFromServer(){
     const r=await fetch("/api/theme?ts="+Date.now(),{cache:"no-store"});
     if(!r.ok) return;
     const m=await r.json();
+    if(state.sessionEnded) return;
     const t=m && (m.theme==="dark"||m.theme==="light") ? m.theme : null;
     if(!t){ if(!themeSyncCreated){ themeSyncCreated=true; postTheme(theme); } return; }
     themeSyncCreated=true;
@@ -4968,7 +5086,7 @@ async function syncThemeFromServer(){
   }catch(_){}
 }
 syncThemeFromServer();
-setInterval(syncThemeFromServer,1500);
+const themeTimer=setInterval(syncThemeFromServer,1500);
 
 const params=new URLSearchParams(location.search);
 if(params.has("yaw")) cam.yaw=Number(params.get("yaw"))*DEG;
@@ -5032,6 +5150,7 @@ function applyTerrainMeta(meta){
   state.officialNamesByConfig=meta.official_names_by_config||{}; state.officialNamesByStem=meta.official_names_by_stem||{};
   if(state.terrainId === id && !mapChanged){ return; }
   state.terrainId=id;
+  state.mapKey=null;
   decodeTerrain(meta);
   if(mapChanged || firstMap){
     state.selected=null;
@@ -5058,10 +5177,14 @@ function initStars(){
   // the same time. Only the newest response may replace the client cache;
   // an older response must never restore an already-unlocked species to 0.
   const seq=++starsRequestSeq;
-  fetch("/api/stars?ts="+Date.now(), {cache:"no-store"})
+  return fetch("/api/stars?ts="+Date.now(), {cache:"no-store"})
     .then(r=>r.ok?r.json():null)
     .then(m=>{
       if(!m || seq!==starsRequestSeq) return;
+      // Poll for launcher changes without rebuilding the map and filter chips
+      // when the flat config-id -> star-count dictionary is unchanged.
+      const before=state.starMap, keys=Object.keys(m);
+      if(keys.length===Object.keys(before).length && keys.every(k=>m[k]===before[k])) return;
       state.starMap=m;
       if(state.data){ renderBioControls(); renderMap(); renderNotices(); }
     })
@@ -5079,19 +5202,21 @@ function initQuality(){
 }
 function updateMonitorUI(){
   const btn=$("monitorBtn"); if(!btn) return;
-  btn.textContent="单次抓取";
+  if(!btn.disabled) btn.textContent="单次抓取";
   btn.classList.toggle("on",!!state.monitoring);
 }
 async function refreshMonitorStatus(){
+  let m;
   try{
     const r=await fetch("/api/snapshot/status?ts="+Date.now(),{cache:"no-store"});
     if(!r.ok) throw new Error("HTTP "+r.status);
-    const m=await r.json();
+    m=await r.json();
     state.monitoring=!!m.monitoring;
   }catch(e){
     state.monitoring=false;
   }
   updateMonitorUI();
+  return m;
 }
 let terrainRequestSeq=0;
 function initTerrain(){
@@ -5114,8 +5239,10 @@ function diffSnapshots(oldData, newData){
   return {added, removed, common, oldCount:oldEntities.length, newCount:newEntities.length};
 }
 window.diffSnapshots=diffSnapshots;
+let liveRequestSeq=0;
 function applySnapshot(data, refit=false){
   if(!data) return false;
+  ++liveRequestSeq; // Discard older /api/live reads after a direct capture.
   state.lastOk=Date.now();
   const first=!state.initialized;
   if(first){
@@ -5125,6 +5252,8 @@ function applySnapshot(data, refit=false){
   }
   mergeSnowmanParts(data);
   state.data=data; state.lastFrame=data.frame;
+  // Fish metadata may change even when positions and the map key do not.
+  state.mapKey=null;
   if(first || refit){
     fitForExtent();
     terrainKey="";
@@ -5134,10 +5263,13 @@ function applySnapshot(data, refit=false){
   return true;
 }
 async function loadLatest(refit=false){
+  const seq=++liveRequestSeq;
   try{
     const r=await fetch("/api/live?ts="+Date.now(), {cache:"no-store"});
     if(!r.ok) return false;
-    return applySnapshot(await r.json(), refit);
+    const data=await r.json();
+    if(seq!==liveRequestSeq) return null;
+    return applySnapshot(data, refit);
   }catch(err){ return false; }
 }
 
@@ -5154,7 +5286,7 @@ initIcons();
 initStars();
 // Codex captures from the launcher can update star_map.json without a map
 // capture; refresh the page's unlock state lightly so 图鉴/未解锁 filters stay accurate.
-setInterval(initStars, 2000);
+const starsTimer=setInterval(initStars, 2000);
 initQuality();
 initSiteSprites();
 initModels3D();
@@ -5176,7 +5308,6 @@ setInterval(()=>{
     const age=(Date.now()-state.lastOk)/1000;
   }
 },100);
-refreshMonitorStatus().then(()=>{ loadLatest(true); });
 
 </script>
 
@@ -5187,117 +5318,289 @@ refreshMonitorStatus().then(()=>{ loadLatest(true); });
   const autoSel=document.getElementById('captureInterval');
   if(!btn) return;
   btn.textContent='单次抓取';
-  async function captureOnce(silent){
-    if(window.__captureBusy) return false;
-    window.__captureBusy=true;
-    if(!silent){ btn.disabled=true; btn.textContent='抓取中…'; }
+  const feedback=$("captureFeedback"), summary=$("captureSummary"), copyStatus=$("feedbackCopyStatus");
+  const disconnected="暂时无法连接本地服务。请在启动器中确认服务是否正在运行。";
+  const unavailable="本次抓取没有返回结果，地图未更新。请确认已进入岛屿世界。";
+  const loadFailed="已抓取数据，但地图暂时无法加载。请刷新页面。";
+  const busy="已有抓取任务正在进行，请等待本次任务结束。";
+  const titles={manual:"单次抓取失败",auto:"持续抓取失败",hotkey:"快捷键抓取失败"};
+  const dismissedKey="petitplanet.capture.dismissed";
+  let feedbackRevision=0, lastErrorId=0, shownErrorId=0, serverPid=0, settingsFailureRevision;
+  function hideFeedback(){
+    ++feedbackRevision;
+    feedback.hidden=true;
+    summary.textContent=copyStatus.textContent="";
+    shownErrorId=0;
+  }
+  function showFeedback(title,text,errorId=0){
+    ++feedbackRevision;
+    shownErrorId=errorId;
+    $("feedbackTitle").textContent=title;
+    // Never render or copy raw error, last_error, exception or response text.
+    summary.textContent=text;
+    copyStatus.textContent="";
+    feedback.hidden=false;
+  }
+  function reportFailure(trigger,text,id){
+    if(id && id===lastErrorId) return;
+    if(id){
+      lastErrorId=id;
+      // Only remember the event number for this server session, never text.
+      try{
+        if(serverPid && sessionStorage.getItem(dismissedKey)===serverPid+":"+id) return;
+      }catch(_){}
+    }
+    const safe=typeof text==="string" && text.trim() ? text : unavailable;
+    showFeedback(titles[trigger] || titles.manual,safe,id);
+  }
+  $("feedbackClose").addEventListener("click",()=>{
+    if(serverPid && shownErrorId){
+      try{ sessionStorage.setItem(dismissedKey,serverPid+":"+shownErrorId); }catch(_){}
+    }
+    hideFeedback();
+  });
+  $("feedbackCopy").addEventListener("click",async()=>{
+    const revision=feedbackRevision;
     try{
-      // The server compares the current map identity with the cached terrain
-      // identity; terrain is rebuilt only when the map actually changed.
-      const r=await fetch('/api/snapshot/capture',{method:'POST',headers:{'X-PetitPlanet-Action':'1'}});
-      const j=await r.json().catch(()=>({ok:false,error:'bad_response'}));
-      if(!j.ok) throw new Error(j.error||('HTTP '+r.status));
-      state.monitoring=true;
-      // Manual and automatic captures are data refreshes only. Keep the current
-      // camera (zoom/pan/rotation) and every legend/biology filter; only the
-      // first page load or an explicit reset fits the island.
-      state.lastOk=Date.now();
-      if(typeof clearRenderCaches==='function') clearRenderCaches();
-      // The capture response already contains the fresh state. Apply it
-      // directly; no periodic /api/live polling is needed.
-      if(j.state) applySnapshot(j.state, false);
-      else await loadLatest(false);
-      if(typeof updateMonitorUI==='function') updateMonitorUI();
-      if(typeof initStars==='function') initStars();
-      if(typeof initTerrain==='function') initTerrain();
-      return true;
-    }catch(e){
-      if(!silent && typeof console!=='undefined') console.warn('capture failed',e);
+      await navigator.clipboard.writeText(summary.textContent);
+      if(revision===feedbackRevision) copyStatus.textContent="已复制";
+    }catch(_){
+      if(revision===feedbackRevision) copyStatus.textContent="请选中上方文字，手动复制";
+    }
+  });
+
+  let statusRevision=0, waitingForServerRevision;
+  // Bind writes to the process that supplied this tab's map. A replacement
+  // service may belong to another session, even if it reuses the same port.
+  function canWrite(){
+    if(state.sessionEnded) return false;
+    if(serverPid) return true;
+    showFeedback("尚未确认本地服务","请等待页面连接服务，或在启动器中检查服务状态后刷新页面。");
+    waitingForServerRevision=feedbackRevision;
+    return false;
+  }
+  function actionHeaders(extra={}){
+    return {"X-PetitPlanet-Action":"1","X-PetitPlanet-Server-Pid":String(serverPid),...extra};
+  }
+  function endSession(changed){
+    if(state.sessionEnded) return;
+    state.sessionEnded=true;
+    ++statusRevision; ++liveRequestSeq; ++terrainRequestSeq; ++starsRequestSeq;
+    for(const timer of [themeTimer,starsTimer,statusTimer,paintTimer]) clearInterval(timer);
+    navHeld.clear();
+    state.data=state.meta=state.selected=state.hoverGuid=null;
+    state.hits=[]; state.byGuid.clear(); state.playerDirectory={};
+    hideTip(); hidePin();
+    $("tip").replaceChildren(); $("pin").replaceChildren();
+    const shell=document.querySelector("main");
+    shell.hidden=true;
+    shell.replaceChildren();
+    $("announcement").classList.add("hidden");
+    document.body.classList.remove("announce-open");
+    $("serviceTitle").textContent=changed?"本地服务已更换":"本地资源地图服务正在停止";
+    $("serviceMessage").textContent=changed
+      ?"已清除旧地图。请刷新页面，连接当前服务后再操作。"
+      :"服务已接受停止请求。请在启动器确认停止状态，需要时再点击“启动服务”。";
+    $("reloadMap").hidden=!changed;
+    $("serviceNotice").hidden=false;
+  }
+  $("reloadMap").addEventListener("click",()=>location.reload());
+  function sameServer(j){
+    if(state.sessionEnded) return false;
+    if(j?.error==="service_changed" || (serverPid && j?.server_pid && j.server_pid!==serverPid)){
+      endSession(true);
       return false;
+    }
+    if(Number.isSafeInteger(j?.server_pid) && j.server_pid>0){
+      serverPid=j.server_pid;
+      if(waitingForServerRevision===feedbackRevision) hideFeedback();
+    }
+    return true;
+  }
+  async function captureOnce(){
+    if(window.__captureBusy || !canWrite()) return;
+    window.__captureBusy=true;
+    ++statusRevision;
+    btn.disabled=true;
+    btn.textContent="抓取中…";
+    let captured=false;
+    try{
+      const r=await fetch("/api/snapshot/capture",{method:"POST",headers:actionHeaders()});
+      const j=await r.json().catch(()=>null);
+      if(!sameServer(j)) return;
+      if(!r.ok || !j?.ok){
+        if(j?.error==="capture_in_progress" || j?.error_category==="busy"){
+          showFeedback("抓取进行中",busy);
+        }else{
+          reportFailure("manual",j?.error_summary,j?.error_id);
+        }
+        return;
+      }
+      captured=true;
+      hideFeedback();
+      state.monitoring=true;
+      state.lastOk=Date.now();
+      if(typeof clearRenderCaches==="function") clearRenderCaches();
+      // Preserve camera and filters. Only fall back to /api/live for a server
+      // that does not include the new snapshot in the capture response.
+      const loaded=j.state ? applySnapshot(j.state,false) : await loadLatest(false);
+      if(state.sessionEnded) return;
+      if(loaded && j.last_capture) window.__lastSeenCapture=j.last_capture;
+      if(loaded===false) showFeedback("地图未更新",loadFailed);
+      updateMonitorUI();
+      initStars();
+      initTerrain();
+    }catch(_){
+      if(state.sessionEnded) return;
+      if(captured) showFeedback("地图未更新",loadFailed);
+      else showFeedback("单次抓取未完成",disconnected);
     }finally{
+      ++statusRevision;
       window.__captureBusy=false;
-      if(!silent){ btn.disabled=false; btn.textContent='单次抓取'; }
+      btn.disabled=false;
+      btn.textContent="单次抓取";
     }
   }
-  btn.addEventListener('click', async function(ev){
-    ev.preventDefault(); ev.stopImmediatePropagation();
-    if(btn.disabled) return;
-    await captureOnce(false);
-  }, true);
+  btn.addEventListener("click",captureOnce);
   const stopBtn=document.getElementById('stopServerBtn');
   if(stopBtn){
     stopBtn.addEventListener('click', async function(){
+      if(stopBtn.disabled || !canWrite()) return;
       if(!confirm('停止本地资源地图服务？停止后需要回到启动器点击“启动服务”才能重新打开地图。')) return;
       stopBtn.disabled=true; stopBtn.textContent='停止中…';
       try{
-        await fetch('/api/shutdown',{method:'POST',headers:{'X-PetitPlanet-Action':'1','X-PetitPlanet-Stop':'1'}});
-      }catch(e){}
-      btn.disabled=true;
-      const autoB=document.getElementById('autoCaptureBtn'); if(autoB) autoB.disabled=true;
-      document.body.innerHTML='<div style="font:16px/1.6 Microsoft YaHei UI,sans-serif;padding:48px;color:#4a3521;background:#fffaf0;min-height:100vh;box-sizing:border-box"><h2>本地资源地图服务已停止</h2><p>后台 Python 服务已退出，可以关闭此页面。</p><p>需要重新使用时，请在启动器点击“启动服务”。</p></div>';
+        const r=await fetch("/api/shutdown",{method:"POST",headers:actionHeaders({"X-PetitPlanet-Stop":"1"})});
+        const j=await r.json().catch(()=>null);
+        if(!sameServer(j)) return;
+        if(r.ok && j?.ok===true && j.stopping===true) return endSession(false);
+        showFeedback("未能确认停止服务","服务未确认停止请求，请在启动器中检查服务状态。");
+      }catch(_){
+        if(!state.sessionEnded) showFeedback("未能确认停止服务",disconnected);
+      }finally{
+        stopBtn.disabled=false; stopBtn.textContent="停止服务";
+      }
     });
   }
   if(!autoBtn || !autoSel) return;
-  let autoOn=false;
-  const autoDelay=()=>Math.max(5, Number(autoSel.value)||10)*1000;
-  function setAutoUI(on){
-    autoOn=!!on;
-    autoBtn.classList.toggle('on',autoOn);
-    autoBtn.textContent=autoOn?'停止持续抓取':'持续抓取';
-  }
-  async function postAuto(on, interval){
-    const r=await fetch('/api/auto',{method:'POST',headers:{'X-PetitPlanet-Action':'1','Content-Type':'application/json'},
-      body:JSON.stringify({on:!!on, interval:Number(interval)||10})});
-    const j=await r.json().catch(()=>({ok:false,error:'bad_response'}));
-    if(!j.ok) throw new Error(j.error||('HTTP '+r.status));
-    setAutoUI(!!j.on);
-    if(j.interval){
-      const v=String(Math.round(j.interval));
-      if([...autoSel.options].some(o=>o.value===v)) autoSel.value=v;
+  let autoOn=false, confirmedInterval=autoSel.value, timerState, syncedAt, paintTimer;
+  function paintAuto(){
+    const j=timerState, age=(performance.now()-syncedAt)/1000;
+    const left=Math.max(0,(j.remaining||0)-age);
+    let text="准备中", done=0;
+    if(age>4) text="等待同步";
+    else if(j.capturing) text="抓取中 "+((j.elapsed||0)+age).toFixed(1)+" 秒";
+    else if(j.phase==="startup") text="等待游戏启动";
+    else if(j.duration && left>0){
+      text=(j.phase==="retry"?"重试 ":"下次 ")+Math.ceil(left)+" 秒";
+      done=Math.max(0,1-left/j.duration);
     }
-    return j;
+    autoBtn.classList.toggle("running",age<=4 && !!j.capturing);
+    autoBtn.style.setProperty("--done",done);
+    const label="停止持续抓取 · "+text;
+    if(autoBtn.textContent!==label) autoBtn.textContent=label;
   }
-  autoBtn.addEventListener('click', async function(){
-    if(autoBtn.disabled) return;
-    autoBtn.disabled=true;
-    try{ await postAuto(!autoOn, Number(autoSel.value)||10); }
-    catch(e){ if(typeof console!=='undefined') console.warn('auto capture failed',e); }
-    finally{ autoBtn.disabled=false; }
-  });
-  const onIntervalChange=async function(){
-    try{ await postAuto(autoOn, Number(autoSel.value)||10); }catch(e){}
-  };
-  autoSel.addEventListener('change', onIntervalChange);
-  // The server owns the timer so a global hotkey can start/stop it even when
-  // this page is closed. Poll lightly; only fetch the large state when a new
-  // capture actually landed.
-  async function syncAutoStatus(){
+  function setAutoUI(j){
+    autoOn=!!j.on;
+    timerState=j;
+    syncedAt=performance.now();
+    autoBtn.classList.toggle("on",autoOn);
+    if(autoOn){
+      paintAuto();
+      if(!paintTimer) paintTimer=setInterval(paintAuto,100);
+    }else{
+      clearInterval(paintTimer);
+      paintTimer=null;
+      autoBtn.classList.remove("running");
+      if(autoBtn.textContent!=="持续抓取") autoBtn.textContent="持续抓取";
+    }
+    const value=String(Math.round(j.interval));
+    if([...autoSel.options].some(o=>o.value===value)){
+      confirmedInterval=value;
+      if(autoSel.value!==value) autoSel.value=value;
+    }
+  }
+  async function changeAuto(on){
+    if(autoBtn.disabled || autoSel.disabled) return;
+    if(!canWrite()){ autoSel.value=confirmedInterval; return; }
+    ++statusRevision;
+    autoBtn.disabled=autoSel.disabled=true;
     try{
-      const r=await fetch('/api/auto/status?ts='+Date.now(), {cache:'no-store'});
+      // A server-side safety pause or another tab may have toggled auto mode
+      // since the last poll. Changing the interval must never undo that.
+      const body={interval:Number(autoSel.value)};
+      if(typeof on==="boolean") body.on=on;
+      const r=await fetch("/api/auto",{method:"POST",headers:actionHeaders({"Content-Type":"application/json"}),
+        body:JSON.stringify(body)});
+      const j=await r.json().catch(()=>null);
+      if(!sameServer(j)) return;
+      if(!r.ok || !j?.ok){
+        autoSel.value=confirmedInterval;
+        showFeedback("持续抓取设置未保存","服务未接受本次设置，请确认启动器中的服务状态。");
+        settingsFailureRevision=feedbackRevision;
+        return;
+      }
+      setAutoUI(j);
+      if(settingsFailureRevision===feedbackRevision) hideFeedback();
+    }catch(_){
+      if(state.sessionEnded) return;
+      autoSel.value=confirmedInterval;
+      showFeedback("持续抓取设置未保存",disconnected);
+      settingsFailureRevision=feedbackRevision;
+    }finally{
+      autoBtn.disabled=autoSel.disabled=false;
+    }
+  }
+  autoBtn.addEventListener("click",()=>changeAuto(!autoOn));
+  autoSel.addEventListener("change",()=>changeAuto());
+  // Only the server schedules captures. Ignore status requests started before
+  // a change and keep at most one poll in flight, even on a slow connection.
+  let polling=false, failedReadVersion=null;
+  async function syncAutoStatus(){
+    if(state.sessionEnded || polling || autoSel.disabled) return;
+    polling=true;
+    const revision=statusRevision;
+    try{
+      const r=await fetch("/api/auto/status?ts="+Date.now(),{cache:"no-store"});
       if(!r.ok) return;
       const j=await r.json();
-      setAutoUI(!!j.on);
-      if(j.interval){
-        const v=String(Math.round(j.interval));
-        if([...autoSel.options].some(o=>o.value===v)) autoSel.value=v;
+      if(!j?.ok || !sameServer(j) || revision!==statusRevision) return;
+      setAutoUI(j);
+      if(window.__captureBusy) return;
+      const landed=j.last_capture && j.last_capture!==window.__lastSeenCapture;
+      if(j.last_error_summary){
+        reportFailure(j.last_error_trigger,j.last_error_summary,j.last_error_id);
+      }else{
+        if(!j.last_error_id) lastErrorId=0;
+        if(shownErrorId) hideFeedback();
       }
-      const lc=j.last_capture||0;
-      if(lc && lc!==window.__lastSeenCapture && !window.__captureBusy){
-        window.__lastSeenCapture=lc;
-        await loadLatest(false);
-        // A server-side/auto/hotkey capture may also have rebuilt terrain.
-        // Refresh terrain metadata too; applyTerrainMeta keeps the camera if
-        // the terrain id is unchanged and refits only on a real map switch.
-        if(typeof initTerrain==='function') initTerrain();
-        // Unlock/stars also change on auto/hotkey captures; refresh the bio
-        // "uncollected" state without touching camera or user filters.
-        if(typeof initStars==='function') initStars();
-        if(typeof updateMonitorUI==='function') updateMonitorUI();
+      if(landed){
+        const loaded=await loadLatest(false);
+        if(!loaded){
+          if(loaded===false && revision===statusRevision && !j.last_error_summary && failedReadVersion!==j.last_capture){
+            failedReadVersion=j.last_capture;
+            showFeedback("地图未更新",loadFailed);
+          }
+          return;
+        }
+        // A failed read leaves this version pending for the next status poll.
+        // Re-read the saved snapshot only, never start a capture here.
+        window.__lastSeenCapture=j.last_capture;
+        failedReadVersion=null;
+        if(!j.last_error_summary && revision===statusRevision) hideFeedback();
+        state.monitoring=true;
+        initTerrain();
+        initStars();
+        updateMonitorUI();
       }
-    }catch(e){}
+    }catch(_){
+      // The countdown switches to 等待同步 until a fresh status arrives.
+    }finally{
+      polling=false;
+    }
   }
+  const statusTimer=setInterval(syncAutoStatus,1000);
+  refreshMonitorStatus().then(m=>{ if(sameServer(m) && !state.initialized) loadLatest(true); });
   syncAutoStatus();
-  setInterval(syncAutoStatus, 1000);
 })();
 </script>
 <script>
@@ -5305,14 +5608,14 @@ refreshMonitorStatus().then(()=>{ loadLatest(true); });
   const overlay=document.getElementById('announcement');
   if(!overlay) return;
   const ver=document.getElementById('announceVersion');
-  if(ver) ver.textContent=APP_VERSION;
+  if(ver) ver.textContent=APP_EDITION;
   const titleVer=document.getElementById('appTitleVersion');
-  if(titleVer) titleVer.textContent=APP_VERSION;
-  document.title="星布谷地 · 资源地图 "+APP_VERSION;
-  const gh=document.getElementById('announceGithub');
-  if(gh){ gh.href=GITHUB_URL; gh.textContent=GITHUB_URL; }
+  if(titleVer) titleVer.textContent=APP_EDITION;
+  document.title="星布谷地 · 资源地图 "+APP_EDITION;
   document.body.classList.add('announce-open');
-  const close=()=>{ overlay.classList.add('hidden'); document.body.classList.remove('announce-open'); };
+  const shell=document.querySelector('main');
+  shell.inert=true;
+  const close=()=>{ overlay.classList.add('hidden'); document.body.classList.remove('announce-open'); shell.inert=false; };
   const btn=document.getElementById('announceClose');
   if(btn) btn.addEventListener('click', close);
   document.addEventListener('keydown', e=>{ if(e.key==='Escape') close(); });

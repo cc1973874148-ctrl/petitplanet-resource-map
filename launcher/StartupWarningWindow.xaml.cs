@@ -47,7 +47,7 @@ namespace ResourceMapLauncher
             _ready = true;
             ContinueButton.IsEnabled = true;
             ContinueButton.Content = "继续启动";
-            CountdownHint.Text = "已阅读并理解风险提示，可以继续启动服务。";
+            CountdownHint.Text = "如已理解并接受以上风险，可点击“继续启动”。";
             _timer.Stop();
         }
 

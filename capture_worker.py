@@ -30,7 +30,8 @@ def main():
     try:
         import snapshot_collect
         if args.mode == "map":
-            result = snapshot_collect.capture(refresh_terrain=args.refresh_terrain)
+            # The server owns live-latest.json and publishes only after audit.
+            result = snapshot_collect.capture(refresh_terrain=args.refresh_terrain, publish_latest=False)
         else:
             result = snapshot_collect.capture_codex()
         tmp = args.output + ".tmp"
@@ -45,9 +46,10 @@ def main():
             phase = getattr(_snapshot, "LAST_PHASE", None)
         except Exception:
             pass
+        phase = getattr(exc, "capture_stage", phase)
         info = diag.classify_error(exc)
         try:
-            resources = diag.memory_snapshot(include_game=True, include_processes=False)
+            resources = diag.memory_snapshot(include_game=False, include_processes=False)
         except Exception as _de:
             resources = {"error": f"{type(_de).__name__}: {_de}"}
         err = {

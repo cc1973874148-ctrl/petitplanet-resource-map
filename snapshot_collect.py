@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 from snapshot import Snapshot
 import live_collector
 import field_audit
+from capture_diagnostics import is_resource_error
 
 
 class BridgeAdapter:
@@ -220,7 +221,7 @@ def _cleanup_terrain_live():
         pass
 
 
-def capture(pid=None, refresh_terrain=False):
+def capture(pid=None, refresh_terrain=False, *, publish_latest=True):
     from game_process import find_game_process, process_identity
     if pid is None:
         game_identity = find_game_process()
@@ -287,6 +288,9 @@ def capture(pid=None, refresh_terrain=False):
                 if terrain_ok:
                     terrain_hash = _terrain_hash()
             except Exception as te:
+                if is_resource_error(te):
+                    te.capture_stage = "terrain"
+                    raise
                 print("terrain_probe_failed", type(te).__name__, te, flush=True)
                 terrain_ok = False
             # Collector prints per-frame movement/state lines in live mode.
@@ -321,7 +325,8 @@ def capture(pid=None, refresh_terrain=False):
                 # Discovery/camera/fishing scans happen inside __init__ and can
                 # take longer than the capture loop duration; restart the clock now.
                 col.start = time.perf_counter()
-                col.run()
+                # Never publish an intermediate frame.
+                col.run(publish_latest=False)
                 try:
                     import fish_shadow_info
                     _fst = getattr(col, "latest_state", None) or {}
@@ -369,6 +374,9 @@ def capture(pid=None, refresh_terrain=False):
                     import build_terrain_height
                     build_terrain_height.main()
                 except Exception as te:
+                    if is_resource_error(te):
+                        te.capture_stage = "terrain"
+                        raise
                     print("terrain_refresh_failed", type(te).__name__, te, flush=True)
                     terrain_ok = False
                 if terrain_ok:
@@ -419,16 +427,19 @@ def capture(pid=None, refresh_terrain=False):
                 and os.environ.get("PP_REFRESH_TERRAIN") != "1"
             )
             st = _merge_static_entities(st, loaded_static, same_static, terrain_ident)
-            # The run loop may exit on duration before its write tick; persist
-            # the captured state explicitly so the page can load it. Write to
-            # a sibling temp file first so an interrupted worker cannot leave
-            # a half-written JSON that makes the page blank on the next load.
-            live_path = os.path.join(HERE, "state", "live-latest.json")
-            live_tmp = live_path + ".tmp"
-            with open(live_tmp, "w", encoding="utf8") as f:
-                json.dump(st, f, ensure_ascii=False, separators=(",", ":"),
-                          allow_nan=False)
-            os.replace(live_tmp, live_path)
+            # Standalone callers still get a final file. In the launcher the
+            # server publishes only after auditing the completed frame.
+            if publish_latest:
+                live_path = os.path.join(HERE, "state", "live-latest.json")
+                live_tmp = live_path + ".tmp"
+                with open(live_tmp, "w", encoding="utf8") as f:
+                    json.dump(st, f, ensure_ascii=False, separators=(",", ":"),
+                              allow_nan=False)
+                os.replace(live_tmp, live_path)
+            else:
+                # Internal handoff only. Never pair an old map with new markers.
+                st["_map_terrain"] = {"identity": terrain_ident, "ready": terrain_ok,
+                                      "hash": terrain_hash if terrain_ok else ""}
             # Rotate the live sampling history: it is diagnostic only, but
             # grows without bound (tens of MB) and makes each capture/file
             # scan heavier. Keep about the latest 1MB / 2000 lines.

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Navigation;
 
 namespace ResourceMapLauncher
 {
@@ -21,7 +20,7 @@ namespace ResourceMapLauncher
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (Root.ActualWidth > 0 && Root.ActualHeight > 0)
+            if (Root != null && Root.ActualWidth > 0 && Root.ActualHeight > 0)
                 Root.Clip = new RectangleGeometry(new Rect(0, 0, Root.ActualWidth, Root.ActualHeight), 20, 20);
         }
 
@@ -32,9 +31,6 @@ namespace ResourceMapLauncher
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-        private const string AfdianUrl = "https://afdian.com/a/WNF074";
-        private const string GithubUrl = "https://github.com/WeskNissenFOX/petitplanet-resource-map";
-
         private static void OpenUrl(string url)
         {
             try
@@ -44,13 +40,6 @@ namespace ResourceMapLauncher
             catch { }
         }
 
-        private void Afdian_Click(object sender, RoutedEventArgs e) => OpenUrl(AfdianUrl);
-        private void Github_Click(object sender, RoutedEventArgs e) => OpenUrl(GithubUrl);
-
-        private void DonationLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
-        {
-            OpenUrl(e.Uri.AbsoluteUri);
-            e.Handled = true;
-        }
+        private void Github_Click(object sender, RoutedEventArgs e) => OpenUrl(LauncherEdition.RepositoryUrl);
     }
 }
