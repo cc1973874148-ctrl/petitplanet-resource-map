@@ -4,6 +4,7 @@ import os
 import math
 import ctypes
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -338,8 +339,12 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
     guarantees, so the HTTP server deliberately owns no VA-clone snapshot.
     """
     global _capture_proc
-    fd, output = tempfile.mkstemp(prefix=f".capture-{mode}-", suffix=".json", dir=STATE)
-    os.close(fd)
+    try:
+        fd, output = tempfile.mkstemp(prefix=f".capture-{mode}-", suffix=".json", dir=STATE)
+        os.close(fd)
+    except OSError as exc:
+        exc.capture_stage = "save"
+        raise
     # Let the bundled interpreter cache imported bytecode locally. Every
     # capture starts a fresh process, so recompiling modules adds up quickly.
     args = [sys.executable, "-E", "-s", "-X", "utf8", os.path.join(HERE, "capture_worker.py"),
@@ -393,8 +398,17 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
             try:
                 with open(output, encoding="utf8") as f:
                     data = json.load(f)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                if returncode == 0:
+                    raise WorkerCaptureError("worker result unreadable", mode=mode,
+                                             phase="files", **diag.classify_error(exc)) from exc
+                marker = "[worker-file-error] "
+                last = stdout.rstrip().rpartition("\n")[2]
+                if last.startswith(marker):
+                    try:
+                        data = json.loads(last[len(marker):])
+                    except ValueError:
+                        pass
             if isinstance(data, dict) and data.get("__worker_error__"):
                 info = diag.classify_error(
                     RuntimeError(str(data.get("__worker_error__"))),
@@ -433,6 +447,7 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
                     info = diag.classify_error(exc)
                     failure = WorkerCaptureError(
                         f"{type(exc).__name__}: {exc}", mode=mode,
+                        phase="launch" if proc is None else None,
                         code=info.get("code"), category=info.get("category", "other"),
                         legacy_kind=info.get("legacy_kind", "other"),
                         stdout=stdout, stderr=stderr)
@@ -475,13 +490,25 @@ def _run_capture_worker(mode, refresh_terrain=False, timeout=900, trigger="manua
                 pass
 
 
+def _publish_failure(issue, trigger):
+    """Expose one sanitized event to the requester, the map and the launcher."""
+    global _last_failure, _error_id
+    with _lock:
+        # Don't claim an already stopped timer was paused by this failure.
+        if issue["pause_auto"] and _auto_on:
+            set_auto(False)
+            issue["error_summary"] += "\n持续抓取已暂停。"
+        _error_id += 1
+        _last_failure = {**issue, "error_id": _error_id, "trigger": trigger}
+        return {"ok": False, **_last_failure}
+
+
 def codex_capture_now():
     """Refresh only the player's Codex data from a PSS snapshot.
 
-    The map, entities, terrain, auto-capture timer and live-latest state are
-    intentionally untouched.
+    Never publish map data. A resource failure can pause the shared timer.
     """
-    global _codex_busy
+    global _codex_busy, _last_failure
     with _lock:
         if _stopping:
             return {"ok": False, "error": "service_stopping"}
@@ -490,8 +517,11 @@ def codex_capture_now():
         _codex_busy = True
     try:
         print("[codex] begin", flush=True)
-        stars = _run_capture_worker("codex", trigger="manual")
+        stars = _run_capture_worker("codex", trigger="codex")
         print(f"[codex] ok configs={len(stars)}", flush=True)
+        with _lock:
+            if _last_failure.get("trigger") == "codex":
+                _last_failure = {}
         return {"ok": True, "configs": len(stars), "unlocked": sum(1 for v in stars.values() if v > 0)}
     except Exception as exc:
         info = _error_info(exc)
@@ -502,34 +532,108 @@ def codex_capture_now():
         issue = describe(exc, info, stage="codex", trigger="codex",
                          before=getattr(exc, "before", None),
                          failure=getattr(exc, "worker_resources", None))
-        if issue["pause_auto"]:
-            set_auto(False)
-        return {"ok": False, **issue}
+        return _publish_failure(issue, "codex")
     finally:
         with _lock:
             _codex_busy = False
 
 
-def clear_codex_cache():
-    """Remove the long-term Codex progress cache on explicit user request."""
+def _codex_cache_paths():
+    """Select only the displayed account. Reject stale or ambiguous history."""
+    owner = os.path.join(STATE, "star_map_owner.json")
+    paths = [os.path.join(STATE, "codex_objects.json"), owner]
+    names = os.listdir(STATE)
+    if not any(n.startswith("star_map_") and n.endswith(".json") and
+               n[len("star_map_"):-5].isdigit() for n in names):
+        return paths
+    try:
+        with open(owner, encoding="utf-8-sig") as f:
+            record = json.load(f)
+        uid = record.get("uid") if isinstance(record, dict) else None
+        if type(uid) is not int or uid <= 0 or get_player_uid() not in (0, uid):
+            return None
+        history = os.path.join(STATE, f"star_map_{uid}.json")
+        with open(history, encoding="utf-8-sig") as f, open(STARS, encoding="utf-8-sig") as view:
+            entries = json.load(f)
+            if not isinstance(entries, dict) or entries != json.load(view):
+                return None
+    except (FileNotFoundError, ValueError):
+        return None
+    return paths + [history]
+
+
+def _clear_codex_files(paths):
+    # Windows can rename read-only files but refuses to delete them. Reject
+    # the whole request before moving even one file in that case.
+    existing = []
+    for path in [*paths, STARS]:
+        try:
+            metadata = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISREG(metadata.st_mode) or not os.access(path, os.W_OK) or
+                (os.name == "nt" and metadata.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)):
+            raise OSError("invalid or read-only cache file")
+        if path != STARS:
+            existing.append(path)
+    # Check write access before touching existing data. Keep originals on
+    # the same volume until publication succeeds, and never delete a backup
+    # that failed to move back.
+    staging = tempfile.mkdtemp(prefix=".codex-clear-", dir=STATE)
+    fresh = os.path.join(staging, "empty.json")
+    parked = []
+    try:
+        with open(fresh, "x", encoding="utf8") as f:
+            f.write("{}")
+        for original in existing:
+            backup = os.path.join(staging, os.path.basename(original))
+            os.rename(original, backup)
+            parked.append((original, backup))
+        os.replace(fresh, STARS)
+    except OSError:
+        for original, backup in reversed(parked):
+            try:
+                if not os.path.lexists(original):
+                    os.rename(backup, original)
+            except OSError:
+                pass
+        raise
+    else:
+        for _, backup in parked:
+            os.remove(backup)
+    finally:
+        try:
+            os.remove(fresh)
+        except OSError:
+            pass
+        try:
+            os.rmdir(staging)  # only if empty
+        except OSError:
+            pass
+
+
+def _codex_view_version():
+    """Match .NET UTC timestamps in 100 ns ticks since the Unix epoch."""
+    try:
+        return str(os.stat(STARS).st_mtime_ns // 100)
+    except FileNotFoundError:
+        return "missing"
+
+
+def clear_codex_cache(expected_version=None):
+    """Clear the current Codex view and its verified history on request."""
     with _lock:
         if _stopping:
             return {"ok": False, "error": "service_stopping"}
         if _busy or _codex_busy:
             return {"ok": False, "error": "capture_in_progress"}
-        paths = set(glob.glob(os.path.join(STATE, "star_map_*.json")))
-        paths.add(os.path.join(STATE, "codex_objects.json"))
-        for path in paths:
-            try:
-                os.remove(path)
-            except FileNotFoundError:
-                pass
-            except OSError:
-                return {"ok": False, "error": "cache_clear_failed"}
         try:
-            with open(STARS + ".tmp", "w", encoding="utf8") as f:
-                f.write("{}")
-            os.replace(STARS + ".tmp", STARS)
+            if expected_version is not None and expected_version != _codex_view_version():
+                return {"ok": False, "error": "codex_view_changed"}
+            paths = _codex_cache_paths()
+            if paths is None:
+                return {"ok": False, "error": "codex_owner_unknown"}
+            _clear_codex_files(paths)
         except OSError:
             return {"ok": False, "error": "cache_clear_failed"}
     return {"ok": True, "cleared": True, "kind": "codex"}
@@ -545,6 +649,7 @@ def _capture_status():
         "last_error_trigger": _last_failure.get("trigger"),
         "last_error_kind": _last_failure.get("error_kind"),
         "last_error_category": _last_failure.get("error_category"),
+        "last_error_phase": _last_failure.get("error_phase"),
         "last_error_code": _last_failure.get("error_code"),
     }
 
@@ -720,7 +825,7 @@ def _prepare_terrain(candidate):
 
 
 def capture_now(refresh_terrain=False, trigger="manual", session=None):
-    global _busy, _capture_started, _last_ok, _last_failure, _error_id, _auto_captures
+    global _busy, _capture_started, _last_ok, _last_failure, _auto_captures
     global _published_terrain
     with _lock:
         if _stopping:
@@ -782,15 +887,7 @@ def capture_now(refresh_terrain=False, trigger="manual", session=None):
             _record_capture_failure(stage, str(exc), issue["error_kind"],
                                     code=issue["error_code"], category=issue["error_category"],
                                     extra={"mode": "map", "trigger": trigger})
-        with _lock:
-            # A late failure may pause an interval change on the same capture,
-            # but never restart a timer that the user has already stopped.
-            if issue["pause_auto"] and _auto_on:
-                set_auto(False)
-                issue["error_summary"] += "\n持续抓取已暂停。"
-            _error_id += 1
-            _last_failure = {**issue, "error_id": _error_id, "trigger": trigger}
-            return {"ok": False, **_last_failure}
+        return _publish_failure(issue, trigger)
     finally:
         with _lock:
             _busy = False
@@ -962,6 +1059,24 @@ class Handler(BaseHTTPRequestHandler):
             except (ConnectionError, BrokenPipeError):
                 self.close_connection = True
 
+    def _capture_result(self, result):
+        if result["ok"]:
+            self._json(200, result)
+            return
+        messages = {
+            "capture_in_progress": (409, "已有抓取任务正在进行，请稍后再试。"),
+            "service_stopping": (503, "地图服务正在停止。请在启动器中重新启动服务后再试。"),
+            "codex_owner_unknown": (409, "无法确认当前图鉴所属账号，未清除个人记录。请先成功抓取当前图鉴，再试一次。"),
+            "codex_view_changed": (409, "确认期间图鉴已更新，未清除记录。请核对当前图鉴后再确认。"),
+            "cache_clear_failed": (500, "图鉴缓存未能完全清除。请检查程序目录是否可写、文件是否被占用。"),
+        }
+        error = result.get("error")
+        if error in messages:
+            status, message = messages[error]
+            self._json(status, {**result, "error_summary": message})
+        else:
+            self._json(500, result)
+
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         try:
@@ -984,7 +1099,7 @@ class Handler(BaseHTTPRequestHandler):
                     _capture_requests += 1
                     _capture_requests_by_trigger[trigger] = _capture_requests_by_trigger.get(trigger, 0) + 1
                 r = capture_now(refresh_terrain=refresh, trigger=trigger)
-                self._json(200 if r.get("ok") else 409 if r.get("error") == "capture_in_progress" else 500, r)
+                self._capture_result(r)
                 return
             if path == "/api/theme":
                 n = int(self.headers.get("Content-Length") or 0)
@@ -1000,10 +1115,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "theme": body.get("theme")})
                 return
             if path == "/api/codex/capture":
-                self._json(200, codex_capture_now())
+                self._capture_result(codex_capture_now())
                 return
             if path == "/api/codex/cache/clear":
-                self._json(200, clear_codex_cache())
+                self._capture_result(clear_codex_cache(self.headers.get("X-PetitPlanet-Codex-Version")))
                 return
             if path == "/api/auto":
                 n = int(self.headers.get("Content-Length") or 0)

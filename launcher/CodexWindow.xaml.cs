@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -164,11 +165,18 @@ namespace ResourceMapLauncher
             }
         }
 
+        // A snapshot can replace the displayed account while the confirmation
+        // dialog is open. Send the original file time, never the account ID.
+        internal static string ViewVersion(DateTime stamp) =>
+            stamp == DateTime.MinValue ? "missing" :
+            (stamp - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).Ticks.ToString(CultureInfo.InvariantCulture);
+
         private async void ClearCodexCache_Click(object sender, RoutedEventArgs e)
         {
             if (_capturing) return;
-            if (MessageBox.Show("清除图鉴缓存后，已解锁/星级记录会回到未解锁状态，下一次抓取会重新建立缓存。继续吗？",
-                    "清除图鉴缓存", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            string confirmedVersion = ViewVersion(_starsStamp);
+            if (MessageBox.Show("清除当前显示账号的图鉴缓存和本地星级记录？其他账号的历史会保留。无法确认记录归属时将取消清理。",
+                    "清除图鉴缓存", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             _capturing = true;
             ClearCodexCacheButton.IsEnabled = false;
@@ -182,16 +190,19 @@ namespace ResourceMapLauncher
                     return;
                 }
                 using var req = LauncherEdition.Post("/api/codex/cache/clear", pid.Value);
+                req.Headers.Add("X-PetitPlanet-Codex-Version", confirmedVersion);
                 using var resp = await _http.SendAsync(req);
                 var text = await resp.Content.ReadAsStringAsync();
                 var result = ReadJsonText<CodexCaptureResponse>(text);
                 if (!resp.IsSuccessStatusCode || result == null || !result.ok)
                 {
-                    DataNotice.Text = $"未能清除图鉴缓存（HTTP {(int)resp.StatusCode}），请稍后重试。";
+                    DataNotice.Text = !string.IsNullOrWhiteSpace(result?.error_summary)
+                        ? result!.error_summary
+                        : "未能清除图鉴缓存，请检查本地服务状态后再试。";
                     return;
                 }
                 LoadCodex();
-                DataNotice.Text = "图鉴缓存已清除；下次抓取图鉴将重新建立进度缓存";
+                DataNotice.Text = "图鉴缓存已清除。下次抓取图鉴将重新建立进度缓存。";
             }
             catch (Exception ex)
             {
@@ -264,8 +275,8 @@ namespace ResourceMapLauncher
         private void LoadCodex()
         {
             var catalog = ReadJson<CodexCatalogFile>(Path.Combine(_root, "state", "codex_catalog.json"));
-            var stars = ReadStars();
             _starsStamp = StarFileStamp();
+            var stars = ReadStars();
             var result = new List<CodexItem>();
             foreach (var e in catalog?.entries ?? new List<CodexCatalogEntry>())
             {

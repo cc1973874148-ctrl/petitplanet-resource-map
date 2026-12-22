@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>星布谷地 · 资源地图 v1.1.0.2 · yueying维护版</title>
+  <title>星布谷地 · 资源地图 v1.1.0.3 · yueying维护版</title>
   <style>
     :root { --bg:#f3ecd9; --panel:#fffaf0; --text:#4b3a28; --muted:#8b775c; --line:#e7d7b9; --soft:#f4ebd7; --red:#c13d2e; --green:#5f8f4e; --blue:#3d6f97; --gold:#d8a64c; --shadow:0 12px 32px rgba(96,72,38,.10); }
     * { box-sizing:border-box; }
@@ -553,7 +553,7 @@
       <div class="brand">
         <svg class="brand-ico" viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg>
         <div>
-          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.2 · yueying维护版</span></h1>
+          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.0.3 · yueying维护版</span></h1>
           <p class="sub" id="subtitle">北京时间 — | — 个有效实体 | — 个有效生物</p>
         </div>
       </div>
@@ -688,7 +688,7 @@
 
   <script src="/map-assets/vendor/three.min.js"></script>
   <script>
-const APP_VERSION="v1.1.0.2";
+const APP_VERSION="v1.1.0.3";
 const APP_EDITION=APP_VERSION+" · yueying维护版";
 document.getElementById("appTitleVersion").textContent=APP_EDITION;
 document.title="星布谷地 · 资源地图 "+APP_EDITION;
@@ -5236,7 +5236,7 @@ setInterval(()=>{
   const unavailable="本次抓取没有返回结果，地图未更新。请确认已进入岛屿世界。";
   const loadFailed="已抓取数据，但地图暂时无法加载。请刷新页面。";
   const busy="已有抓取任务正在进行，请等待本次任务结束。";
-  const titles={manual:"单次抓取失败",auto:"持续抓取失败",hotkey:"快捷键抓取失败"};
+  const titles={manual:"单次抓取失败",auto:"持续抓取失败",hotkey:"快捷键抓取失败",codex:"图鉴抓取失败"};
   const dismissedKey="petitplanet.capture.dismissed";
   let feedbackRevision=0, lastErrorId=0, shownErrorId=0, serverPid=0, settingsFailureRevision;
   function hideFeedback(){

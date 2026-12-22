@@ -1,7 +1,7 @@
 """Small, local capture reports. Never echo an exception or a game identifier."""
 import math
 
-VERSION = "1.1.0.2"
+VERSION = "1.1.0.3"
 EDITION = "yueying-" + VERSION
 
 # Only display text from this table and validated numbers. Diagnostic logs can
@@ -10,7 +10,7 @@ _REASONS = {
     "commit_limit": "Windows 提交额度不足。先关闭占用大的程序，检查“已提交”和页面文件所在盘的空间。",
     "system_resources": "Windows 系统资源不足。先关闭多余程序，单凭此错误无法判断是哪种资源不足。",
     "process_memory": "抓取程序分配内存失败。请先释放内存，再手动尝试。",
-    "permission": "访问被拒绝。请确认程序已完整解压、目录可写，并核对游戏与地图的运行权限。",
+    "permission": "Windows 拒绝了这次操作。请核对下方的失败阶段，避免连续重试。",
     "game_missing": "未找到运行中的游戏。请先进入自己的星球，待场景加载完成再试。",
     "game_multiple": "检测到多个游戏实例。请确认只保留要查看的游戏窗口。",
     "game_changed": "游戏进程已变化。进入星球后再试。",
@@ -29,9 +29,14 @@ _PHASES = {
     "pss_create": "创建快照", "pss_query": "查询快照", "pss_claim": "取得快照",
     "pss_ready": "解析快照", "pss_release_failed": "释放快照",
     "audit": "校验数据", "save": "保存数据", "capture": "抓取", "codex": "读取图鉴",
-    "terrain": "生成地形",
+    "terrain": "生成地形", "files": "读写文件", "launch": "启动抓取程序",
 }
 _TRIGGERS = {"manual": "单次抓取", "hotkey": "快捷键抓取", "auto": "持续抓取", "codex": "图鉴抓取"}
+_DENIED = {
+    "open_target": "Windows 拒绝访问游戏进程。请回到启动器，核对地图和游戏的运行权限。权限一致仍被拒绝时，请停止重试，不要关闭安全防护。",
+    "identity_check": "Windows 拒绝核对游戏进程。请停止重试，不要关闭安全防护。",
+    "launch": "Windows 拒绝启动抓取程序。请检查程序来源及系统安全记录，不要关闭安全防护。",
+}
 
 
 def _number(value):
@@ -64,13 +69,14 @@ def _category(exc, category, code, stage):
         return "commit_limit"
     if code == 1450:
         return "system_resources"
-    if code in (8, 14) or isinstance(exc, MemoryError):
+    if code in (8, 14) or isinstance(exc, MemoryError) or category == "process_memory":
         return "process_memory"
-    if code in (112, 39) or isinstance(exc, OSError) and exc.errno == 28:
+    if code in (112, 39) or category == "disk" or isinstance(exc, OSError) and exc.errno == 28:
         return "disk"
-    if isinstance(exc, FileNotFoundError) or stage == "save" or code in (32, 33):
+    if (category == "files" or isinstance(exc, FileNotFoundError) or
+            stage in ("save", "files") or code in (32, 33)):
         return "files"
-    if code == 5 or isinstance(exc, PermissionError):
+    if code == 5 or isinstance(exc, PermissionError) or category == "permission":
         return "permission"
     if "PetitPlanet.exe is not running" in text:
         return "game_missing"
@@ -91,25 +97,53 @@ def _category(exc, category, code, stage):
     return "other"
 
 
+def _phase(exc, stage):
+    if not isinstance(stage, str) or stage not in _PHASES:
+        stage = "capture"
+    if stage == "save" or getattr(exc, "capture_stage", None) == "save":
+        return "save"
+    if isinstance(exc, OSError) and exc.filename is not None:
+        return "files"
+    phase = getattr(exc, "phase", None)
+    if isinstance(phase, str) and phase in _PHASES:
+        stage = phase
+    # Cleanup can change LAST_PHASE before the worker reports a PSS error.
+    if stage not in ("files", "save", "launch", "terrain", "audit"):
+        if "PssCaptureSnapshot" in str(exc):
+            return "pss_create"
+        if "PssQuerySnapshot" in str(exc):
+            return "pss_claim" if "clone handle claim" in str(exc) else "pss_query"
+    return stage
+
+
 def describe(exc, info, *, stage, trigger, before=None, failure=None):
     """Derive display-only data from this attempt. Never read old log files."""
     code = info.get("code")
     if type(code) is not int or not (0 < code < 2**32):
         code = None
+    stage = _phase(exc, stage)
     category = _category(exc, info.get("category"), code, stage)
-    # The worker may have advanced to cleanup when a creation error is caught.
-    if "PssCaptureSnapshot" in str(exc):
-        stage = "pss_create"
-    elif getattr(exc, "phase", None) in _PHASES:
-        stage = exc.phase
-    phase = _PHASES.get(stage, "抓取")
+    phase = _PHASES[stage]
     source = _TRIGGERS.get(trigger, "抓取")
     details = f"yueying维护版 v{VERSION} · {source}\n{phase}"
-    details += f" · 错误码 {code}" if code else " · 无系统错误码"
-    facts = _memory_lines(before, "抓取前") or _memory_lines(failure, "失败时")
-    summary = "\n".join([_REASONS[category], details, *facts])
+    if code and f"[Errno {code}]" in str(exc) and not getattr(exc, "winerror", None):
+        details += f" · Errno {code}"
+    else:
+        details += f" · 错误码 {code}" if code else " · 无系统错误码"
+    message = _REASONS[category]
+    if category == "permission":
+        if stage.startswith("pss_"):
+            message = f"Windows 拒绝{phase}。请停止重试，不要关闭安全防护。"
+        else:
+            message = _DENIED.get(stage, message)
+    elif category == "files" and trigger == "codex":
+        message = "无法读写图鉴文件。请检查程序目录是否可写、文件是否被占用。"
+    facts = []
+    if category not in ("permission", "files"):
+        facts = _memory_lines(before, "抓取前") or _memory_lines(failure, "失败时")
+    summary = "\n".join([message, details, *facts])
     return {
-        "error": _REASONS[category], "error_summary": summary,
+        "error": message, "error_summary": summary, "error_phase": stage,
         "error_category": category, "error_code": code,
         "error_kind": category, "pause_auto": category in _PAUSE,
     }

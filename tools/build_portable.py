@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0.2"
+VERSION = "1.1.0.3"
 SEED_SHA256 = "d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb"
 LAUNCHER = "launcher/bin/Release/net48/ResourceMapLauncher.exe"
 SEED_LAUNCHERS = ("PetitPlanetMap.exe", "星布谷地资源地图.exe")

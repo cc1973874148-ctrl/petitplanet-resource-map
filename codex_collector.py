@@ -10,6 +10,7 @@ re-reads every cached object, so newly collected creatures become visible
 immediately without rescanning the whole heap. A full scan is only needed on
 the first capture after a game restart (or if the cache is stale).
 """
+import errno
 import json
 import os
 import struct
@@ -211,29 +212,39 @@ def collect(snap, pid=None, scan=False, identity=None, uid=0, reader=None):
     # the previous account's unlocked species. Unknown UID => fresh map only.
     if uid > 0:
         try:
-            with open(target, encoding="utf8") as f:
+            with open(target, encoding="utf-8-sig") as f:
                 existing = json.load(f)
-            if isinstance(existing, dict):
-                for key, value in existing.items():
-                    try:
-                        old_stars = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    try:
-                        new_stars = int(out.get(key, 0))
-                    except (TypeError, ValueError):
-                        new_stars = 0
-                    if key not in out or old_stars > new_stars:
-                        out[key] = old_stars
-        except (OSError, ValueError, TypeError):
-            pass
+        except FileNotFoundError:
+            existing = {}
+        except ValueError as exc:
+            raise OSError(errno.EIO, "Unreadable Codex history", target) from exc
+        # Preserve inaccessible or damaged history instead of replacing it
+        # with a partial set of stars after a transient file error.
+        if not isinstance(existing, dict):
+            raise OSError(errno.EIO, "Invalid Codex history", target)
+        for key, value in existing.items():
+            # Keep compatibility with legacy single-digit strings, but never
+            # coerce booleans, fractions or values outside the Codex range.
+            if isinstance(value, str) and len(value) == 1 and value in "0123456789":
+                value = int(value)
+            if type(value) is not int or not 0 <= value <= MAX_STARS:
+                raise OSError(errno.EIO, "Invalid Codex star count", target)
+            old_stars = value
+            try:
+                new_stars = int(out.get(key, 0))
+            except (TypeError, ValueError):
+                new_stars = 0
+            if key not in out or old_stars > new_stars:
+                out[key] = old_stars
 
     # Persist the account history and the current-view copy the page and
     # launcher Codex window already consume.
-    _atomic_json(target, out)
     if uid > 0:
+        _atomic_json(target, out)
         _atomic_json(STAR_PATH, out)
         _atomic_json(STAR_OWNER_PATH, {"uid": uid})
     else:
+        # Never leave another account's owner attached to an anonymous view.
+        _atomic_json(STAR_OWNER_PATH, {"uid": 0})
         _atomic_json(STAR_PATH, out)
     return out

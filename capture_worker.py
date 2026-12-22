@@ -27,27 +27,33 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--refresh-terrain", action="store_true")
     args = ap.parse_args()
+    phase = "init"
     try:
         import snapshot_collect
+        phase = None
         if args.mode == "map":
             # The server owns live-latest.json and publishes only after audit.
             result = snapshot_collect.capture(refresh_terrain=args.refresh_terrain, publish_latest=False)
         else:
             result = snapshot_collect.capture_codex()
+        # Writing the result is a separate step after the snapshot has ended.
+        phase = "save"
         tmp = args.output + ".tmp"
         with open(tmp, "w", encoding="utf8") as f:
             json.dump(result, f, ensure_ascii=False, separators=(",", ":"), default=str)
         os.replace(tmp, args.output)
         return 0
     except BaseException as exc:
-        phase = None
-        try:
-            import snapshot as _snapshot
-            phase = getattr(_snapshot, "LAST_PHASE", None)
-        except Exception:
-            pass
-        phase = getattr(exc, "capture_stage", phase)
+        if phase is None:
+            phase = getattr(exc, "capture_stage", None)
+            if not phase and isinstance(exc, OSError) and exc.filename is not None:
+                phase = "files"
+            if not phase:
+                phase = getattr(sys.modules.get("snapshot"), "LAST_PHASE", None)
         info = diag.classify_error(exc)
+        if info["category"] == "permission" and (phase == "save" or
+                isinstance(exc, OSError) and exc.filename is not None):
+            info["category"] = "files"
         try:
             resources = diag.memory_snapshot(include_game=False, include_processes=False)
         except Exception as _de:
@@ -66,7 +72,16 @@ def main():
             with open(args.output, "w", encoding="utf8") as f:
                 json.dump(err, f, ensure_ascii=False)
         except Exception:
-            pass
+            # The result file itself may be unwritable. Keep the error stage
+            # even in the stdout fallback, without echoing file paths.
+            if phase in ("files", "save"):
+                print("[worker-file-error]", json.dumps({
+                    "__worker_error__": "worker output unavailable",
+                    "__worker_category__": info["category"],
+                    "__worker_code__": info["code"],
+                    "__worker_phase__": phase,
+                }), flush=True)
+                return 1
         print(err["__worker_error__"], flush=True)
         return 1
 

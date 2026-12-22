@@ -16,6 +16,14 @@ namespace ResourceMapLauncher
             AppDomain.CurrentDomain.UnhandledException += (_, args) => LogStartupError(args.ExceptionObject as Exception);
         }
 
+        internal static bool AcquireInstance(Mutex mutex, bool handoff)
+        {
+            // Keep ownership through the Windows consent screen. Only the new
+            // copy waits for the original to finish shutting down.
+            try { return mutex.WaitOne(handoff ? 10000 : 0); }
+            catch (AbandonedMutexException) { return true; }
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             DispatcherUnhandledException += (_, args) =>
@@ -27,9 +35,11 @@ namespace ResourceMapLauncher
             };
             try
             {
+                bool handoff = e.Args.Length == 1 && e.Args[0] == StartupPermissions.Handoff;
                 try
                 {
-                    _instanceMutex = new Mutex(true, "PetitPlanetResourceMapLauncher_SingleInstance", out _ownsInstance);
+                    _instanceMutex = new Mutex(false, "PetitPlanetResourceMapLauncher_SingleInstance");
+                    _ownsInstance = AcquireInstance(_instanceMutex, handoff);
                 }
                 catch (UnauthorizedAccessException)
                 {
@@ -50,12 +60,21 @@ namespace ResourceMapLauncher
                     Shutdown();
                     return;
                 }
+                var permission = StartupPermissions.Prompt(handoff);
+                if (permission == StartupPermissions.Result.Restarted ||
+                    permission == StartupPermissions.Result.Exit)
+                {
+                    Shutdown();
+                    return;
+                }
                 ThemeManager.Initialize();
                 base.OnStartup(e);
                 // Create no window, hotkeys, tray icon or state files on a
                 // rejected startup. There is no implicit StartupUri fallback.
-                MainWindow = new ResourceMapLauncher.MainWindow();
-                MainWindow.Show();
+                var window = new ResourceMapLauncher.MainWindow();
+                window.ShowStartupResult(permission);
+                MainWindow = window;
+                window.Show();
             }
             catch (Exception ex)
             {

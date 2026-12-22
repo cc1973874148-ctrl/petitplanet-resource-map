@@ -1,15 +1,20 @@
-"""Isolated service tests. No game, worker or real map files are opened."""
+"""Isolated service tests. No game, child process or real map files are opened."""
 import contextlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path
+import stat
+import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import capture_diagnostics as diag
+import capture_worker
 from capture_feedback import EDITION, describe
 import snapshot_server as svc
 
@@ -20,6 +25,99 @@ MEMORY = {"system": {"performance": {
 
 
 class FeedbackTest(unittest.TestCase):
+    def test_denied_game_access_is_not_a_folder_or_memory_problem(self):
+        for trigger in ("manual", "auto", "hotkey", "codex"):
+            with self.subTest(trigger=trigger):
+                exc = svc.WorkerCaptureError("PRIVATE", mode="map", code=5, phase="open_target")
+                issue = describe(exc, svc._error_info(exc), stage="capture", trigger=trigger,
+                                 before=MEMORY)
+                self.assertEqual((issue["error_phase"], issue["error_category"], issue["error_code"]),
+                                 ("open_target", "permission", 5))
+                text = issue["error_summary"]
+                for field in ("Windows", "游戏进程", "运行权限", "停止重试", "错误码 5"):
+                    self.assertIn(field, text)
+                for field in ("PRIVATE", "解压", "目录", "已提交", "物理可用"):
+                    self.assertNotIn(field, text)
+                self.assertTrue(issue["pause_auto"])
+
+    def test_winerror_errno_and_snapshot_stages(self):
+        denied = PermissionError(13, "PRIVATE")
+        denied.winerror = 5
+        for exc, stage, phase, category, label in [
+            (denied, "open_target", "open_target", "permission", "错误码 5"),
+            (OSError(5, "PRIVATE"), "save", "save", "files", "Errno 5"),
+            (RuntimeError("[Errno 5] PRIVATE"), "capture", "capture", "files", "Errno 5"),
+            (PermissionError(13, "PRIVATE"), "capture", "capture", "permission", "Errno 13"),
+            (PermissionError(13, "PRIVATE", "PRIVATE"), "capture", "files", "files", "Errno 13"),
+            (OSError(28, "PRIVATE"), "save", "save", "disk", "磁盘空间不足"),
+            (RuntimeError("[WinError 5] PRIVATE"), "save", "save", "files", "错误码 5"),
+            (RuntimeError("[WinError 5] PRIVATE"), "launch", "launch", "permission", "启动抓取程序"),
+            (RuntimeError("PssCaptureSnapshot [WinError 5] PRIVATE"), "capture",
+             "pss_create", "permission", "拒绝创建快照"),
+            (RuntimeError("PssQuerySnapshot [WinError 5] PRIVATE"), "capture",
+             "pss_query", "permission", "拒绝查询快照"),
+            (RuntimeError("PssCaptureSnapshot [WinError 1450] PRIVATE"), "capture",
+             "pss_create", "system_resources", "错误码 1450"),
+            (RuntimeError("PssCaptureSnapshot [WinError 1455] PRIVATE"), "capture",
+             "pss_create", "commit_limit", "错误码 1455"),
+        ]:
+            with self.subTest(stage=stage, category=category, label=label):
+                info = diag.classify_error(exc)
+                issue = describe(exc, info, stage=stage, trigger="manual")
+                self.assertEqual((issue["error_phase"], issue["error_category"]), (phase, category))
+                self.assertIn(label, issue["error_summary"])
+                self.assertNotIn("PRIVATE", json.dumps(issue))
+
+    def test_worker_output_write_does_not_reuse_snapshot_phase(self):
+        fake = SimpleNamespace(capture=lambda **kwargs: {}, capture_codex=lambda: {})
+        modules = {"snapshot_collect": fake, "snapshot": SimpleNamespace(LAST_PHASE="open_target")}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, modules), \
+                patch.object(diag, "memory_snapshot", return_value={}), \
+                patch("builtins.print"), patch.object(os, "replace", side_effect=PermissionError(13, "PRIVATE")):
+            path = Path(folder) / "test.json"
+            for mode in ("map", "codex"):
+                with patch.object(sys, "argv", ["capture_worker.py", mode, "--output", str(path)]):
+                    self.assertEqual(capture_worker.main(), 1)
+                result = json.loads(path.read_text(encoding="utf8"))
+                self.assertEqual(result["__worker_phase__"], "save")
+
+    def test_worker_write_error_survives_unwritable_error_file(self):
+        fake = SimpleNamespace(capture=lambda **kwargs: {})
+        out = io.StringIO()
+        with patch.dict(sys.modules, {"snapshot_collect": fake}), \
+                patch.object(sys, "argv", ["worker", "map", "--output", "PRIVATE"]), \
+                patch.object(diag, "memory_snapshot", return_value={}), \
+                patch("builtins.open", side_effect=OSError(28, "PRIVATE")), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(capture_worker.main(), 1)
+        self.assertNotIn("PRIVATE", out.getvalue())
+        with tempfile.TemporaryDirectory() as folder, patch.object(svc, "STATE", folder), \
+                patch.object(svc, "_assign_capture_job", return_value=False), \
+                patch.object(svc, "_memory_context", return_value={}), \
+                patch.object(svc.subprocess, "Popen") as start:
+            start.return_value.communicate.return_value = (out.getvalue(), "")
+            start.return_value.returncode = 1
+            with self.assertRaises(svc.WorkerCaptureError) as caught:
+                svc._run_capture_worker("map")
+            exc = caught.exception
+            issue = describe(exc, svc._error_info(exc), stage="capture", trigger="manual")
+            self.assertEqual((issue["error_phase"], issue["error_category"]), ("save", "disk"))
+
+    def test_temporary_file_and_worker_launch_errors(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(svc, "STATE", folder), \
+                patch.object(svc, "_memory_context", return_value={}), \
+                patch.object(svc.subprocess, "Popen", side_effect=PermissionError(13, "PRIVATE")) as start:
+            with patch.object(tempfile, "mkstemp", side_effect=PermissionError(13, "PRIVATE")), \
+                    self.assertRaises(PermissionError) as caught:
+                svc._run_capture_worker("codex")
+            start.assert_not_called()
+            exc = caught.exception
+            issue = describe(exc, svc._error_info(exc), stage="codex", trigger="codex")
+            self.assertEqual((issue["error_phase"], issue["error_category"]), ("save", "files"))
+            with self.assertRaises(svc.WorkerCaptureError) as caught:
+                svc._run_capture_worker("map")
+            self.assertEqual(caught.exception.phase, "launch")
+
     def test_only_current_error_and_allowlisted_numbers(self):
         exc = RuntimeError("PssCaptureSnapshot [WinError 1455] PRIVATE")
         result = describe(exc, diag.classify_error(exc), stage="init", trigger="manual", before=MEMORY)
@@ -153,6 +251,184 @@ class ServiceTest(unittest.TestCase):
                               ({"X-PetitPlanet-Server-Pid": "0"}, 409)]:
             self.assertEqual(self.request("/api/snapshot/capture", {}, **headers)[0], code)
         self.worker.assert_not_called()
+
+    def test_codex_failure_pauses_timer_and_updates_map_and_launcher(self):
+        svc.set_auto(True, 30, immediate=False)
+        self.worker.side_effect = svc.WorkerCaptureError("PRIVATE", mode="codex",
+                                                        code=5, phase="open_target")
+        http, data = self.request("/api/codex/capture", {})
+        self.assertEqual((http, data["trigger"], data["error_phase"]), (500, "codex", "open_target"))
+        self.assertIn("持续抓取已暂停", data["error_summary"])
+        self.assertNotIn("PRIVATE", str(data))
+        for path in ("/api/snapshot/status", "/api/auto/status"):
+            _, status = self.request(path)
+            self.assertEqual(status["last_error_trigger"], "codex")
+            self.assertEqual(status["last_error_id"], data["error_id"])
+            self.assertEqual(status["last_error_summary"], data["error_summary"])
+            self.assertEqual(status["last_error_phase"], "open_target")
+            self.assertEqual(status["last_error_code"], 5)
+        self.assertFalse(svc.auto_status()["on"])
+        self.worker.side_effect = None
+        self.worker.return_value = {"one": 1}
+        self.assertEqual(self.request("/api/codex/capture", {})[0], 200)
+        self.assertEqual(svc.status()["last_error_id"], 0)
+        self.assertIsNone(svc.status()["last_error_phase"])
+        self.assertFalse(svc.auto_status()["on"])
+
+    def test_successful_codex_does_not_hide_a_map_failure(self):
+        self.worker.side_effect = svc.WorkerCaptureError("PRIVATE", mode="map", code=5,
+                                                        phase="save", category="permission")
+        _, info = self.request("/api/snapshot/capture", {})
+        self.assertEqual((info["error_phase"], info["error_category"]), ("save", "files"))
+        self.assertNotIn("持续抓取已暂停", info["error_summary"])
+        self.worker.side_effect = None
+        self.worker.return_value = {"one": 1}
+        self.assertTrue(svc.codex_capture_now()["ok"])
+        self.assertEqual(svc.status()["last_error_id"], info["error_id"])
+        self.assertEqual(svc.status()["last_error_trigger"], "manual")
+
+    def test_codex_busy_stopping_and_unwritable_cache(self):
+        for key, http, reason in (("_busy", 409, "capture_in_progress"),
+                                  ("_stopping", 503, "service_stopping")):
+            with patch.object(svc, key, True):
+                for endpoint in ("/api/codex/cache/clear", "/api/codex/capture"):
+                    code, data = self.request(endpoint, {})
+                    self.assertEqual((code, data["error"]), (http, reason))
+                    self.assertTrue(data["error_summary"])
+        with patch.object(os, "replace", side_effect=PermissionError("PRIVATE")):
+            code, data = self.request("/api/codex/cache/clear", {})
+        self.assertEqual((code, data["error"]), (500, "cache_clear_failed"))
+        self.assertIn("可写", data["error_summary"])
+        self.assertNotIn("PRIVATE", str(data))
+        self.worker.assert_not_called()
+
+    def seed_codex(self):
+        files = {"star_map.json": {"a": 2}, "star_map_101.json": {"a": 2},
+                 "star_map_102.json": {"b": 3}, "star_map_owner.json": {"uid": 101},
+                 "codex_objects.json": {}, "config.json": {"player_uid": 101}}
+        for name, data in files.items():
+            (self.root / name).write_text(json.dumps(data), encoding="utf8")
+        return files
+
+    def test_codex_clear_is_scoped_to_the_selected_account(self):
+        files = self.seed_codex()
+        with patch.dict(os.environ, {"PP_PLAYER_UID": ""}):
+            self.assertTrue(svc.clear_codex_cache()["ok"])
+        self.assertEqual(json.loads(Path(svc.STARS).read_bytes()), {})
+        for name in ("star_map_101.json", "star_map_owner.json", "codex_objects.json"):
+            self.assertFalse((self.root / name).exists())
+        self.assertEqual(json.loads((self.root / "star_map_102.json").read_bytes()), files["star_map_102.json"])
+        self.assertFalse(list(self.root.glob(".codex-clear-*")))
+
+    def test_changed_view_cancels_pending_clear(self):
+        header = "X-PetitPlanet-Codex-Version"
+        url = "/api/codex/cache/clear"
+        self.assertEqual(svc._codex_view_version(), "missing")
+        self.seed_codex()
+        confirmed = svc._codex_view_version()
+        previous = os.stat(svc.STARS).st_mtime_ns
+        os.utime(svc.STARS, ns=(previous, previous + 5_000_000_000))
+        current = str(os.stat(svc.STARS).st_mtime_ns // 100)
+        self.assertNotEqual(current, confirmed)
+        before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        with patch.dict(os.environ, {"PP_PLAYER_UID": ""}):
+            for stale in ("missing", confirmed):
+                code, result = self.request(url, {}, **{header: stale})
+                self.assertEqual((code, result["error"]), (409, "codex_view_changed"))
+                self.assertIn("未清除", result["error_summary"])
+                self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+            self.assertEqual(self.request(url, {}, **{header: current})[0], 200)
+        self.assertTrue((self.root / "star_map_102.json").exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows read-only attribute")
+    def test_windows_readonly_cache_is_never_partially_cleared(self):
+        self.seed_codex()
+        before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        for name in ("star_map.json", "star_map_101.json", "star_map_owner.json", "codex_objects.json"):
+            with self.subTest(name=name), patch.dict(os.environ, {"PP_PLAYER_UID": ""}):
+                path = self.root / name
+                path.chmod(stat.S_IREAD)
+                try:
+                    self.assertEqual(svc.clear_codex_cache()["error"], "cache_clear_failed")
+                    self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+                finally:
+                    path.chmod(stat.S_IWRITE)
+
+    def test_ambiguous_history_and_partial_clear_leave_originals_intact(self):
+        with patch.dict(os.environ, {"PP_PLAYER_UID": ""}):
+            for owner in (None, "{}", '{"uid":0}', '{"uid":102}', "broken"):
+                self.seed_codex()
+                path = self.root / "star_map_owner.json"
+                if owner is None:
+                    path.unlink()
+                else:
+                    path.write_text(owner, encoding="utf8")
+                before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+                code, result = self.request("/api/codex/cache/clear", {})
+                self.assertEqual((code, result["error"]), (409, "codex_owner_unknown"))
+                self.assertIn("未清除", result["error_summary"])
+                self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+            self.seed_codex()
+            (self.root / "star_map_101.json").write_text('{"different":1}')
+            self.assertEqual(svc.clear_codex_cache()["error"], "codex_owner_unknown")
+            self.seed_codex()
+            before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+            for operation in (patch.object(tempfile, "mkdtemp", side_effect=PermissionError()),
+                              patch.object(os, "replace", side_effect=PermissionError())):
+                with operation:
+                    self.assertEqual(svc.clear_codex_cache()["error"], "cache_clear_failed")
+                self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+
+    def test_anonymous_capture_invalidates_the_previous_owner(self):
+        self.seed_codex()
+        with patch.dict(sys.modules, {"runtime_reader": SimpleNamespace(Reader=None)}):
+            import codex_collector as cc
+        owner = self.root / "star_map_owner.json"
+        with patch.multiple(cc, STATE=str(self.root), STAR_PATH=svc.STARS, STAR_OWNER_PATH=str(owner),
+                            CACHE_PATH=str(self.root / "codex_objects.json")), \
+                patch.object(cc, "_scan_objects", return_value=[]), \
+                patch.object(cc, "_read_all", return_value=({"a": 2}, 0, 0, 0, 0, 0)):
+            cc.collect(None, scan=True, uid=0, reader=SimpleNamespace(klass=lambda _: 1))
+        self.assertEqual(json.loads(owner.read_bytes()), {"uid": 0})
+        self.assertEqual(svc.clear_codex_cache()["error"], "codex_owner_unknown")
+        self.assertTrue((self.root / "star_map_101.json").exists())
+
+    def test_unreadable_codex_history_is_never_replaced(self):
+        self.seed_codex()
+        with patch.dict(sys.modules, {"runtime_reader": SimpleNamespace(Reader=None)}):
+            import codex_collector as cc
+        history = self.root / "star_map_101.json"
+        original = Path(svc.STARS).read_bytes()
+        with patch.multiple(cc, STATE=str(self.root), STAR_PATH=svc.STARS,
+                            STAR_OWNER_PATH=str(self.root / "star_map_owner.json"),
+                            CACHE_PATH=str(self.root / "codex_objects.json")), \
+                patch.object(cc, "_scan_objects", return_value=[]), \
+                patch.object(cc, "_read_all", return_value=({"a": 1}, 0, 0, 0, 0, 0)):
+            def collect():
+                return cc.collect(None, scan=True, uid=101, reader=SimpleNamespace(klass=lambda _: 1))
+
+            for bad in (b"{", b"[]", b'{"a":null}', b'{"a":true}', b'{"a":1.7}',
+                        b'{"a":-1}', b'{"a":4}', b'{"a":"4"}', b'{"a":"1.0"}'):
+                history.write_bytes(bad)
+                with self.assertRaises(OSError):
+                    collect()
+                self.assertEqual(history.read_bytes(), bad)
+                self.assertEqual(Path(svc.STARS).read_bytes(), original)
+            history.write_bytes(original)
+            read = open
+
+            def locked(path, *args, **kwargs):
+                if Path(path) == history:
+                    raise PermissionError(13, "PRIVATE", str(history))
+                return read(path, *args, **kwargs)
+
+            with patch("builtins.open", locked), self.assertRaises(PermissionError):
+                collect()
+            self.assertEqual(history.read_bytes(), original)
+            self.assertEqual(Path(svc.STARS).read_bytes(), original)
+            self.assertEqual(collect(), {"a": 2})
+            history.write_bytes(b'{"a":"3","b":"0"}')
+            self.assertEqual(collect(), {"a": 3, "b": 0})
 
     def test_last_good_frame_and_terrain_survive_failed_audit(self):
         Path(svc.LIVE).write_text('{"frame":"orphan"}')

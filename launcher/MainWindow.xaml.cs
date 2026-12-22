@@ -128,6 +128,18 @@ namespace ResourceMapLauncher
             SetState(ServiceState.Stopped);
         }
 
+        internal void ShowStartupResult(StartupPermissions.Result permission)
+        {
+            bool admin = permission == StartupPermissions.Result.Elevated;
+            PermissionLabel.Text = admin ? "管理员权限" : "普通权限";
+            PermissionLabel.ToolTip = admin ? "已使用管理员权限运行。"
+                : "如需重新选择权限，请先退出本启动器，再双击地图。";
+            if (permission == StartupPermissions.Result.Cancelled)
+                ServiceHint.Text = "已取消 Windows 授权，继续使用普通权限。";
+            else if (permission == StartupPermissions.Result.Failed)
+                ServiceHint.Text = "未取得管理员权限，已保留普通启动。";
+        }
+
         private string GameProfilePath => Path.Combine(_root, "state", "game_profile.json");
 
         private string ReadGameProfile()
@@ -238,10 +250,33 @@ namespace ResourceMapLauncher
             return missing;
         }
 
+        internal static bool CanWriteState(string path)
+        {
+            try
+            {
+                Directory.CreateDirectory(path);
+                var probe = Path.Combine(path, ".write-" + Guid.NewGuid().ToString("N") + ".tmp");
+                using var file = new FileStream(probe, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 1, FileOptions.DeleteOnClose);
+                file.WriteByte(1);
+                file.Flush();
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (System.Security.SecurityException) { return false; }
+        }
+
         private bool CheckInstallComplete()
         {
             var missing = MissingInstallFiles();
-            if (missing.Count == 0) return true;
+            if (missing.Count == 0)
+            {
+                if (CanWriteState(Path.Combine(_root, "state"))) return true;
+                SetState(ServiceState.Failed);
+                ServiceHint.Text = "程序文件里的 state 目录无法写入，请解压到新的可写文件夹。";
+                return false;
+            }
 
             AppendLog("启动前检查失败：安装文件不完整，缺少 " + string.Join("、", missing));
             SetState(ServiceState.Failed);
@@ -267,8 +302,7 @@ namespace ResourceMapLauncher
                     "\n\n请将维护版 ZIP 完整解压到新目录后再运行。\n" +
                     "请保留压缩包内的目录结构，不要只复制 EXE。\n" +
                     "请保留旧目录及其数据。\n\n" +
-                    "当前目录：" + _root + "\n" +
-                    "日志：" + Path.Combine(_root, "state", "launcher.log"),
+                    "当前目录：" + _root,
                     "安装文件不完整",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -343,19 +377,26 @@ namespace ResourceMapLauncher
             }
         }
 
-        private void SaveHotkeySettings()
+        private bool SaveHotkeySettings()
         {
+            var dir = Path.Combine(_root, "state");
+            var path = Path.Combine(dir, "hotkeys.json");
+            var tmp = Path.Combine(dir, ".keys-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                Directory.CreateDirectory(Path.Combine(_root, "state"));
-                var path = Path.Combine(_root, "state", "hotkeys.json");
-                using var fs = File.Create(path);
-                new DataContractJsonSerializer(typeof(HotkeySettings)).WriteObject(fs, _hotkeySettings);
+                Directory.CreateDirectory(dir);
+                using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    new DataContractJsonSerializer(typeof(HotkeySettings)).WriteObject(fs, _hotkeySettings);
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+                return true;
             }
             catch (Exception ex)
             {
                 AppendLog("hotkeys save failed: " + ex.Message);
+                return false;
             }
+            finally { try { File.Delete(tmp); } catch { } }
         }
 
         private void UnregisterHotkeys()
@@ -391,9 +432,17 @@ namespace ResourceMapLauncher
                     AppendLog("hotkey auto register failed: " + _hotkeySettings.toggleAuto);
                 }
             }
+            ShortcutNotice.Visibility = failures.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ShortcutNotice.ToolTip = string.Join(Environment.NewLine, failures);
             if (failures.Count > 0)
             {
-                UnregisterHotkeys();
+                // During startup keep any shortcut that did register successfully.
+                if (!notify)
+                {
+                    const string conflict = "部分快捷键不可用，请在设置中更换冲突的组合。";
+                    // OnSourceInitialized runs after the permission decision.
+                    ServiceHint.Text = IsLoaded ? conflict : ServiceHint.Text + " " + conflict;
+                }
                 if (notify)
                     MessageBox.Show(this,
                         "以下快捷键已被其他程序占用或不受支持，未生效：\n\n" + string.Join("\n", failures),
@@ -415,7 +464,13 @@ namespace ResourceMapLauncher
                 ApplyHotkeys(notify: false);
                 return;
             }
-            SaveHotkeySettings();
+            if (!SaveHotkeySettings())
+            {
+                _hotkeySettings = old;
+                ApplyHotkeys(notify: false);
+                MessageBox.Show(this, "快捷键未保存，已恢复原设置。请确认程序文件里的 state 目录可写。",
+                    "保存快捷键失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private static T? ReadJson<T>(string json) where T : class
@@ -428,23 +483,50 @@ namespace ResourceMapLauncher
             catch { return null; }
         }
 
+        private void ShortcutFeedback(string message)
+        {
+            if (_exiting || _busy) return;
+            ServiceHint.Text = message;
+            AppendLog(message);
+        }
+
+        internal static string HotkeyCaptureMessage(int httpStatus, string? reason) => httpStatus switch
+        {
+            200 => "快捷键抓取完成，请在地图中查看结果。",
+            409 when reason == "service_changed" => "服务已更换，本次快捷键抓取已取消。",
+            409 when reason == "capture_in_progress" => "已有抓取任务正在进行，请等待本次任务结束。",
+            503 => "地图服务正在停止，本次快捷键抓取已取消。",
+            500 => "快捷键抓取失败，请查看错误摘要。",
+            _ => "暂时无法确认快捷键抓取结果，请检查服务状态。"
+        };
+
         private async Task HotkeyCaptureAsync()
         {
             if (_hotkeyCapturePending) return;
             _hotkeyCapturePending = true;
             try
             {
+                var process = _serverProcess;
                 var pid = await GetServicePidAsync();
-                if (!pid.HasValue) return;
+                if (!pid.HasValue)
+                {
+                    ShortcutFeedback("快捷键未生效，请先启动服务并等待就绪。");
+                    return;
+                }
                 using var req = LauncherEdition.Post("/api/snapshot/capture", pid.Value);
                 req.Headers.Add("X-PetitPlanet-Trigger", "hotkey");
                 using var resp = await _hotkeyHttp.SendAsync(req);
-                // A queued request is not a successful capture. Only the status
-                // endpoint reports the eventual result for all three triggers.
+                // The endpoint completes the capture before replying. A conflict
+                // can mean either a busy worker or a different server.
+                var reason = resp.StatusCode == HttpStatusCode.Conflict
+                    ? ReadJson<CaptureConflict>(await resp.Content.ReadAsStringAsync())?.error : null;
+                if (!CanUseService(process) || process!.Id != pid.Value) return;
+                ServiceHint.Text = HotkeyCaptureMessage((int)resp.StatusCode, reason);
                 AppendLog("快捷键抓取请求 HTTP " + (int)resp.StatusCode);
             }
             catch (Exception ex)
             {
+                ShortcutFeedback("暂时无法确认快捷键抓取结果，请查看地图。");
                 AppendLog("无法确认快捷键请求结果：" + ex.Message);
             }
             finally { _hotkeyCapturePending = false; }
@@ -457,13 +539,22 @@ namespace ResourceMapLauncher
             try
             {
                 var process = _serverProcess;
-                if (!CanUseService(process)) return;
+                if (!CanUseService(process))
+                {
+                    ShortcutFeedback("快捷键未生效，请先启动服务并等待就绪。");
+                    return;
+                }
                 using var response = await _http.GetAsync(BaseUrl + "/api/auto/status");
-                if (!response.IsSuccessStatusCode || !CanUseService(process)) return;
-                var status = ReadJson<AutoStatusDto>(await response.Content.ReadAsStringAsync());
-                if (status == null || !CanUseService(process)) return;
+                var status = response.IsSuccessStatusCode
+                    ? ReadJson<AutoStatusDto>(await response.Content.ReadAsStringAsync()) : null;
+                if (!CanUseService(process)) return;
                 var pid = await GetServicePidAsync();
-                if (!pid.HasValue || !CanUseService(process)) return;
+                if (!pid.HasValue || !CanUseService(process) || status == null || !status.ok ||
+                    status.server_pid != pid.Value || status.edition != LauncherEdition.Id)
+                {
+                    ShortcutFeedback("无法确认当前持续抓取状态，已取消切换。");
+                    return;
+                }
                 bool on = !status.on;
                 double interval = status.interval > 0 ? status.interval : 10.0;
                 using var req = LauncherEdition.Post("/api/auto", pid.Value);
@@ -473,10 +564,16 @@ namespace ResourceMapLauncher
                     interval.ToString("0.###", CultureInfo.InvariantCulture) + "}",
                     Encoding.UTF8, "application/json");
                 using var resp = await _hotkeyHttp.SendAsync(req);
+                if (!CanUseService(process)) return;
+                if (!resp.IsSuccessStatusCode)
+                    ShortcutFeedback("持续抓取未切换，请检查本地服务状态。");
+                else
+                    ServiceHint.Text = on ? "已请求开启持续抓取。" : "已请求停止持续抓取。";
                 AppendLog((on ? "快捷键开启持续抓取" : "快捷键停止持续抓取") + " HTTP " + (int)resp.StatusCode);
             }
             catch (Exception ex)
             {
+                ShortcutFeedback("暂时无法确认持续抓取设置，请查看地图。");
                 AppendLog("无法确认持续抓取设置：" + ex.Message);
             }
             finally { _hotkeyAutoPending = false; }
@@ -541,9 +638,13 @@ namespace ResourceMapLauncher
                 "manual" => "单次抓取失败",
                 "hotkey" => "快捷键抓取失败",
                 "auto" => "持续抓取失败",
+                "codex" => "图鉴抓取失败",
                 _ => "最近一次抓取失败"
             };
             CaptureSummary.Text = status.last_error_summary!.Trim().Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+            if (status.last_error_phase == "open_target" && status.last_error_category == "permission" &&
+                status.last_error_code == 5)
+                CaptureSummary.Text += Environment.NewLine + "地图运行权限 · " + PermissionLabel.Text;
             CaptureSummary.ScrollToHome();
             CopyFailureButton.Content = "复制错误摘要";
             UsageSteps.Visibility = Visibility.Collapsed;
@@ -690,7 +791,9 @@ namespace ResourceMapLauncher
         {
             if (_exiting || _startupWarningOpen || _closeChoiceOpen) return;
             try { _trayMenuWindow?.Close(); } catch { }
-            var serviceRunning = CanUseService(_serverProcess);
+            ForgetExitedService();
+            var menuProcess = _serverProcess;
+            var serviceRunning = CanUseService(menuProcess);
             var busy = _busy || _serviceState == ServiceState.Starting || _serviceState == ServiceState.Stopping;
             var status = _serviceState switch
             {
@@ -705,10 +808,15 @@ namespace ResourceMapLauncher
                 () => _ = OpenMapAsync(),
                 () =>
                 {
-                    if (_serviceState == ServiceState.Running || _serviceState == ServiceState.Starting)
-                        _ = StopServiceAsync();
-                    else
-                        _ = StartServiceAsync();
+                    // Resolve the action the menu actually displayed. Never toggle
+                    // another process if a delayed tray click arrives after a restart.
+                    if (_exiting || _busy || !ReferenceEquals(menuProcess, _serverProcess)) return;
+                    if (serviceRunning)
+                    {
+                        if (CanUseService(menuProcess)) _ = StopServiceAsync();
+                        else ForgetExitedService();
+                    }
+                    else if (menuProcess == null) _ = StartServiceAsync();
                 },
                 RestoreFromTray,
                 () => OpenToolbox(),
@@ -1061,8 +1169,18 @@ namespace ResourceMapLauncher
             }
         }
 
+        private void ForgetExitedService()
+        {
+            if (!_busy && _serverProcess != null && !OwnsLiveProcess(_serverProcess))
+            {
+                DisposeServerProcess();
+                SetState(ServiceState.Stopped);
+            }
+        }
+
         private async Task StartServiceAsync()
         {
+            ForgetExitedService();
             if (_busy || _exiting || _startupWarningOpen || _serverProcess != null) return;
             if (!ConfirmStartupWarning() || _exiting) return;
             _busy = true;
@@ -1129,6 +1247,10 @@ namespace ResourceMapLauncher
                 AppendLog("启动失败：" + ex.Message);
                 DisposeServerProcess();
                 SetState(ServiceState.Failed);
+                if (ex is UnauthorizedAccessException || ex is Win32Exception win && win.NativeErrorCode == 5)
+                    ServiceHint.Text = "Windows 拒绝启动本地服务，请检查解压目录和运行组件。";
+                else if (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+                    ServiceHint.Text = "缺少运行组件，请将压缩包完整解压到新的可写目录。";
             }
             finally { _busy = false; }
         }
@@ -1283,7 +1405,7 @@ namespace ResourceMapLauncher
                     PrimaryIconPlay.Visibility = Visibility.Collapsed;
                     PrimaryButton.IsEnabled = true;
                     StopButton.Visibility = Visibility.Visible;
-                    ServiceHint.Text = "点击后使用默认浏览器打开地图；关闭网页不会停止后台服务。";
+                    ServiceHint.Text = "打开地图后，关闭网页仍会保留本地服务。";
                     break;
                 case ServiceState.Stopping:
                     StatusText.Text = "正在停止…";
@@ -1347,9 +1469,17 @@ namespace ResourceMapLauncher
 namespace ResourceMapLauncher
 {
     [DataContract]
+    internal class CaptureConflict
+    {
+        [DataMember(Name = "error")] public string? error { get; set; }
+    }
+
+    [DataContract]
     public class AutoStatusDto
     {
         [DataMember(Name = "ok")] public bool ok { get; set; }
+        [DataMember(Name = "server_pid")] public int server_pid { get; set; }
+        [DataMember(Name = "edition")] public string? edition { get; set; }
         [DataMember(Name = "on")] public bool on { get; set; }
         [DataMember(Name = "interval")] public double interval { get; set; }
         [DataMember(Name = "capturing")] public bool capturing { get; set; }
@@ -1367,6 +1497,9 @@ namespace ResourceMapLauncher
         [DataMember(Name = "server_pid")] public int server_pid { get; set; }
         [DataMember(Name = "last_error_summary")] public string? last_error_summary { get; set; }
         [DataMember(Name = "last_error_id")] public long last_error_id { get; set; }
+        [DataMember(Name = "last_error_phase")] public string? last_error_phase { get; set; }
+        [DataMember(Name = "last_error_category")] public string? last_error_category { get; set; }
+        [DataMember(Name = "last_error_code")] public long? last_error_code { get; set; }
         [DataMember(Name = "last_error_trigger")] public string? last_error_trigger { get; set; }
         [DataMember(Name = "capturing")] public bool capturing { get; set; }
     }

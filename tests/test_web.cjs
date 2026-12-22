@@ -152,8 +152,9 @@ async function test(browser) {
 
   await page.goto(origin);
   await ready();
-  assert.match(await page.title(), /v1\.1\.0\.2.*yueying维护版/);
-  assert.equal(await by('appTitleVersion').innerText(), 'v1.1.0.2 · yueying维护版');
+  const version = 'v1.1.0.3 · yueying维护版';
+  assert.equal(await page.title(), '星布谷地 · 资源地图 ' + version);
+  assert.equal(await by('appTitleVersion').innerText(), version);
   assert.equal(await page.locator('dialog,[role="dialog"],[aria-modal="true"],main[inert],a[href]').count(), 0);
   assert(await by('map').isVisible());
   assert(await page.evaluate(() => !!document.elementFromPoint(innerWidth/2, innerHeight/2)?.closest('#stage')));
@@ -294,7 +295,7 @@ async function test(browser) {
   await page.reload();
   await ready('120');
   assert(await feedback.isHidden(), 'dismissal persists on reload in the same service session');
-  for (const [trigger, label] of [['auto', /持续抓取失败/], ['hotkey', /快捷键抓取失败/]]) {
+  for (const [trigger, label] of [['auto', /持续抓取失败/], ['codex', /图鉴抓取失败/], ['hotkey', /快捷键抓取失败/]]) {
     auto = { ...auto, last_error_id: auto.last_error_id + 1, last_error_trigger: trigger };
     await poll();
     assert.match(await feedback.innerText(), label);
@@ -374,7 +375,7 @@ async function test(browser) {
   assert.equal(await by('playerStamina').innerText(), '8/10');
   assert.equal(liveReads, reads);
   assert.equal(requests, 5);
-  console.log('PASS manual, automatic and hotkey failures, copy, dismissal, responsive layout, recovery');
+  console.log('PASS manual, automatic, codex and hotkey failures, copy, dismissal, responsive layout, recovery');
 
   // Keep these calls in one browser task so unrelated image loads and resize
   // timers do not contribute to the counters.

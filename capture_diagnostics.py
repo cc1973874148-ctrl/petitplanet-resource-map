@@ -6,6 +6,7 @@ the only address-space reads in the snapshot path remain the PSS clone reads
 in snapshot.py.
 """
 import ctypes
+import errno
 import json
 import os
 import platform
@@ -54,13 +55,21 @@ def classify_error(exc, fallback_code=None):
     code = _error_code(exc, fallback_code)
     text = str(exc or "")
     name = type(exc).__name__
+    # OSError may expose both a Windows code and a translated CRT errno.
+    # [Errno 5] is an I/O failure, not Windows ERROR_ACCESS_DENIED (5).
+    winerror = getattr(exc, "winerror", None)
+    io_error = (not winerror and code == errno.EIO and
+                (getattr(exc, "errno", None) == errno.EIO or "[Errno 5]" in text))
     if code == 1455:
         category = "commit_limit"
     elif code == 1450:
         category = "system_resources"
     elif code in (112, 39) or getattr(exc, "errno", None) == 28 or "[Errno 28]" in text:
         category = "disk"
-    elif code == 5 or isinstance(exc, PermissionError) or "Access is denied" in text or "拒绝访问" in text:
+    elif io_error:
+        category = "files"
+    elif (code == 5 or isinstance(exc, PermissionError) or "[Errno 13]" in text or
+          "Access is denied" in text or "拒绝访问" in text):
         category = "permission"
     elif code in (8, 14) or isinstance(exc, MemoryError) or re.search(r'(?m)^MemoryError(?::|$)', text):
         category = "process_memory"
@@ -79,7 +88,7 @@ def classify_error(exc, fallback_code=None):
 def is_resource_error(exc):
     """Failures that must not be hidden by a missing-data fallback."""
     return classify_error(exc)["category"] in {
-        "commit_limit", "system_resources", "process_memory", "disk", "permission",
+        "commit_limit", "system_resources", "process_memory", "disk", "permission", "files",
     }
 
 
