@@ -91,6 +91,14 @@ async function test(browser) {
     Object.assign(cam, { tx: 40, tz: 40, zoom: 12, panX: 0, panY: 0 });
     redraw(true);
   });
+  if (process.env.FISH_GPU === '1') {
+    const renderer = await page.evaluate(() => {
+      const gl = terrainGL.renderer.getContext();
+      return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+    });
+    assert(renderer && !/SwiftShader|Basic Render Driver|WARP/i.test(renderer));
+    console.log('GPU', renderer);
+  }
   const read = () => page.evaluate(() => ({
     selected: state.selected,
     counts: bioCounts(), total: kindCounts().fish, shadows: fishShadowCounts(state.data.entities).groupCount,
@@ -141,11 +149,30 @@ async function test(browser) {
     assert.deepEqual(result.hits[0].anchor, result.hits[1].anchor);
     assert(result.hits[0].x < result.hits[0].anchor[0] && result.hits[1].x > result.hits[1].anchor[0]);
   }
+  // Each outline can be hidden independently without filtering the linked fish.
+  const modes = await page.evaluate(() => {
+    const fish = state.fishGroups.find(f => f.fish_config === 41001);
+    const mode = () => fishOutlineMode({ ...fish, rainbow: true }, true);
+    const results = [mode()];
+    for (const index of [1, 2, 0]) {
+      document.querySelector('#bioAltMode').children[index].click();
+      results.push(mode());
+    }
+    return results;
+  });
+  assert.deepEqual(modes, ['rainbow', 'uncollected', 'gold', '']);
+  check(await read(), 2);
+  await page.evaluate(() => document.querySelector('#bioReset').click());
+  assert.deepEqual(await page.evaluate(() => [state.altHideQuality, state.altHideRainbow,
+    state.altHideUncollected]), [false, false, false]);
   const card = page.locator('#noticeList .notice').first();
   const pin = page.locator('#pin');
   for (const h of nameOnly.hits) {
     await page.mouse.move(h.x, h.y);
     assert.equal(await page.locator('#tip .tip-name').innerText(), names[h.species]);
+    await page.mouse.click(h.x, h.y);
+    assert.equal((await read()).selected, h.guid);
+    await page.mouse.click(300, 510);
   }
   await card.click();
   assert.equal((await read()).selected, id(1));
@@ -295,6 +322,6 @@ async function test(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader'], channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
+  const browser = await chromium.launch({ headless: true, args: process.env.FISH_GPU === '1' ? ['--enable-gpu'] : ['--use-angle=swiftshader'], channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   try { await test(browser); } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });

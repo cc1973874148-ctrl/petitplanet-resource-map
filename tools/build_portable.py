@@ -12,7 +12,8 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.1.0"
+VERSION = "1.1.1.1"
+ASSETS_SHA256 = "5b99c50d6c0082800cbafda9ef8d1fa9940a3392c454cd6875503ff56a5af11c"
 SEED_SHA256 = "d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb"
 LAUNCHER = "launcher/bin/Release/net48/ResourceMapLauncher.exe"
 SEED_LAUNCHERS = ("PetitPlanetMap.exe", "星布谷地资源地图.exe")
@@ -40,7 +41,7 @@ REQUIRED = (
     "runtime/DLLs/_ctypes.pyd", "runtime/Lib/encodings/__init__.py",
     "runtime/DLLs/_sqlite3.pyd", "runtime/DLLs/sqlite3.dll", "runtime/Lib/sqlite3/__init__.py",
     "runtime/Lib/site-packages/PIL/__init__.py", "runtime/Lib/site-packages/numpy/__init__.py",
-    "map-assets/models-3d.json", "map-assets/site-map.json", "map-assets/vendor/three.min.js",
+    "map-assets/road-palette.js", "map-assets/models-3d.json", "map-assets/site-map.json", "map-assets/vendor/three.min.js",
     "map-assets/hitmasks/manifest.json", "map-assets/textures/stone-path.png",
     "icons/manifest.json",
 )
@@ -85,7 +86,7 @@ def check_launcher(data: bytes, seed: zipfile.ZipFile) -> None:
 
 
 def terrain_names(seed: zipfile.ZipFile) -> bytes:
-    original = json.loads(seed.read("state/terrain.json"))
+    original = json.loads(seed.read("state/terrain_names.json"))
     names = {}
     for key in NAME_KEYS:
         table = original.get(key) if isinstance(original, dict) else None
@@ -95,7 +96,10 @@ def terrain_names(seed: zipfile.ZipFile) -> bytes:
     return json.dumps(names, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
 
 
-def seed_files(seed: zipfile.ZipFile) -> list[str]:
+def seed_files(seed: zipfile.ZipFile, *, assets: bool) -> list[str]:
+    def wanted(name):
+        return name.startswith(("map-assets/", "state/")) == assets
+
     selected = []
     seen = set()
     for info in seed.infolist():
@@ -107,31 +111,33 @@ def seed_files(seed: zipfile.ZipFile) -> list[str]:
                 or stat.S_ISLNK(info.external_attr >> 16)):
             raise ValueError("Unsafe or duplicate seed entry")
         seen.add(name.casefold())
-        if name.startswith(TREES) or name in REQUIRED or name in TABLES:
+        if wanted(name) and (name.startswith(TREES) or name in REQUIRED or name in TABLES):
             selected.append(name)
     present = set(seed.namelist())
-    for name in REQUIRED + TABLES + SEED_LAUNCHERS + ("state/terrain.json",):
-        if name not in present or not seed.getinfo(name).file_size:
+    for name in REQUIRED + TABLES + SEED_LAUNCHERS + ("state/terrain_names.json",):
+        if wanted(name) and (name not in present or not seed.getinfo(name).file_size):
             raise ValueError(f"Missing or empty seed entry: {name}")
     return selected
 
 
-def write_package(seed: zipfile.ZipFile, dest: Path, launcher: Path) -> dict[str, bytes]:
-    copied = seed_files(seed)
+def write_package(seed: zipfile.ZipFile, assets: zipfile.ZipFile, dest: Path, launcher: Path) -> dict[str, bytes]:
+    copied = {name: seed for name in seed_files(seed, assets=False)}
+    copied.update({name: assets for name in seed_files(assets, assets=True)})
     exe = local_file(launcher)
     check_launcher(exe, seed)
+    check_launcher(exe, assets)
     local = {name: local_file(ROOT / name) for name in CODE + DOCS}
-    local["state/terrain_names.json"] = terrain_names(seed)
+    local["state/terrain_names.json"] = terrain_names(assets)
     hashes = {}
     with zipfile.ZipFile(dest, "w") as output:
         # One visible entry. All runtime files and documentation stay together
         # relative to the launcher, regardless of the working directory.
-        for name in [ENTRY, *sorted(copied + list(local))]:
+        for name in [ENTRY, *sorted([*copied, *local])]:
             if name == ENTRY:
                 dest_name, data = ENTRY, exe
             else:
                 dest_name = FILES + name
-                data = local[name] if name in local else seed.read(name)
+                data = local[name] if name in local else copied[name].read(name)
             # Use fixed timestamps and DOS attributes, independent of the build host.
             info = zipfile.ZipInfo(dest_name, (1980, 1, 1, 0, 0, 0))
             info.create_system = 0
@@ -154,21 +160,23 @@ def verify(dest: Path, hashes: dict[str, bytes]) -> None:
                 raise ValueError(f"Package verification failed: {name}")
 
 
-def build(seed: Path, output: Path, launcher: Path | None = None) -> str:
+def build(seed: Path, output: Path, launcher: Path | None = None, *, assets: Path) -> str:
     launcher = launcher or ROOT / LAUNCHER
     if output.suffix.lower() != ".zip" or output.is_symlink():
         raise ValueError("Output must be a regular ZIP file")
-    if output.exists() and (output.samefile(seed) or (launcher.exists() and output.samefile(launcher))):
+    if output.exists() and (output.samefile(seed) or output.samefile(assets) or (launcher.exists() and output.samefile(launcher))):
         raise ValueError("Output cannot replace an input")
-    with seed.open("rb") as source:
+    with seed.open("rb") as source, assets.open("rb") as resources:
+        if file_hash(resources) != ASSETS_SHA256:
+            raise ValueError("Assets SHA256 mismatch. Use the original v1.1.1 Windows x64 ZIP.")
         if file_hash(source) != SEED_SHA256:
             raise ValueError("Seed SHA256 mismatch. Use the original v1.0.6.2 Windows x64 ZIP.")
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as temp:
             dest = Path(temp.name)
         try:
-            with zipfile.ZipFile(source) as original:
-                hashes = write_package(original, dest, launcher)
+            with zipfile.ZipFile(source) as original, zipfile.ZipFile(resources) as maps:
+                hashes = write_package(original, maps, dest, launcher)
             verify(dest, hashes)
             with dest.open("rb") as complete:
                 digest = file_hash(complete)
@@ -181,11 +189,12 @@ def build(seed: Path, output: Path, launcher: Path | None = None) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", required=True, type=Path)
+    parser.add_argument("--assets", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--launcher", type=Path, default=ROOT / LAUNCHER)
     args = parser.parse_args()
     try:
-        digest = build(args.seed, args.output, args.launcher)
+        digest = build(args.seed, args.output, args.launcher, assets=args.assets)
     except OSError as exc:
         parser.error(exc.strerror or "File operation failed")
     except (ValueError, zipfile.BadZipFile) as exc:

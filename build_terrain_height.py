@@ -7,9 +7,9 @@ Terrain layering:
   from TGrid field <symbol:0xe6f77fe360cd5481>. Land levels are 0..8; one level is
   ~0.6 world metres (player Y / level confirms it). This is the absolute height map:
   the interior of a cliff ring is lifted, not just the rim.
-- For each cell the top height is the median of its four vertex levels, so a raised
-  region stays flat-topped while a single high cliff corner no longer fills the whole
-  cell (narrow gaps between cliffs were previously shown as solid ground).
+- Full maps use the maximum corner height. Small islands use the median
+  to keep narrow passages visible.
+
 - Land is coloured in alternating light/green layers by height level (level 0 = layer 1,
   level 1 = layer 2, ...). No purple cliff outlines are drawn.
 - Output: state/terrain_bg.png and state/terrain.json (grid_types_b64, grid_heights_b64,
@@ -38,7 +38,7 @@ TYPE_COLORS = {
 # Height level 0..8 -> visible layers 1..9, alternating light / green / light / green.
 HEIGHT_COLORS = ["#e3f2da", "#b7d8a1", "#cfe6bf", "#93c27e", "#dfeed7",
                  "#a9d093", "#c4e2b5", "#80b478", "#d6ebd2"]
-HEIGHT_UNIT = 2.0       # visual grid units of lift per height level (0.6 m * 2 exaggeration)
+HEIGHT_UNIT = 1.0       # one grid cell is 0.6 m; one 0.6 m level = one cell high
 HEIGHT_SCALE_M = 0.6    # metres per height level (player world Y 0.61 at level 1)
 
 
@@ -50,6 +50,22 @@ def dominant(types):
             counts[t] += 1
     prio = {0: 5, 3: 4, 4: 3, 5: 2, 1: 1, 2: 0}
     return max(range(6), key=lambda k: (counts[k], prio[k]))
+
+
+def _optional_layer(saved, key, width, height):
+    # A probe with a tile entry lists exactly the layers of this capture.
+    # Stale files can have the right byte length even on a different map.
+    if "tile" in saved:
+        desc = saved.get(key) or {}
+        if not isinstance(desc, dict) or (desc.get("width"), desc.get("height"), desc.get("stride")) != (width, height, 2):
+            return None
+    path = os.path.join(LIVE, key + "-array.bin")
+    try:
+        if os.path.getsize(path) == width * height * 2:
+            return np.fromfile(path, dtype=np.uint8).reshape(height, width, 2)
+    except (FileNotFoundError, ValueError):
+        pass
+    return None
 
 
 def main():
@@ -73,9 +89,7 @@ def main():
     tile = np.fromfile(os.path.join(LIVE, "tile-array.bin"), dtype=np.uint8).reshape(tile_h, tile_w, 9)
     hm = np.fromfile(os.path.join(LIVE, "heightmap-levels.bin"), dtype=np.uint8).reshape(tile_h + 1, tile_w + 1, 2)
     vertex_height = hm[:, :, 0]
-    ov_path = os.path.join(LIVE, "overlay-array.bin")
-    overlay = (np.fromfile(ov_path, dtype=np.uint16).reshape(tile_h, tile_w)
-               if os.path.exists(ov_path) else np.zeros((tile_h, tile_w), dtype=np.uint16))
+    overlay = _optional_layer(saved, "overlay", tile_w, tile_h)
 
     # The map can be any player's map: derive the rendered region from the
     # non-sea cells of the current TGrid instead of fixed home-map coordinates.
@@ -95,23 +109,24 @@ def main():
 
     types_arr = np.zeros((H, W), dtype=np.uint8)
     heights_arr = np.zeros((H, W), dtype=np.uint8)
+    # Ground material/decal layer: 2 bytes/cell (low byte = surface material,
+    # high byte = variant/direction). Captured from TGrid; see ground-material
+    # experiment (0 grass, 5 light dirt, 9 asphalt, 13 dark dirt).
+    mat = _optional_layer(saved, "material", tile_w, tile_h)
+    material_arr = (mat[YMIN:YMAX + 1, XMIN:XMAX + 1] if mat is not None
+                    else np.zeros((H, W, 2), dtype=np.uint8))
     overlay_arr = np.zeros((H, W), dtype=np.uint8)
     for iy in range(YMIN, YMAX + 1):
         for ix in range(XMIN, XMAX + 1):
             ts = tile[iy, ix, 4:8].astype(int)
             dom = dominant(ts)
-            # Height layer is per vertex. Use the median of the four corner
-            # levels, not the maximum: a single high cliff corner used to
-            # raise the entire cell and hide narrow walkable gaps. The median
-            # keeps 3-4 high corners as high ground and 0-1 as low ground.
+            # Height layer is per vertex. Use the maximum of the four corner
+            # levels for full-size maps; small maps use the median.
             hv = (int(vertex_height[iy, ix]), int(vertex_height[iy, ix + 1]),
                   int(vertex_height[iy + 1, ix]), int(vertex_height[iy + 1, ix + 1]))
             if tile_w == 832 and tile_h == 416:
-                # Preserve the long-standing full-size map rendering.
                 h = max(hv)
             else:
-                # Small Starsea maps: a single high cliff corner used to
-                # raise the whole cell and hide narrow walkable gaps.
                 sv = sorted(hv)
                 h = (sv[1] + sv[2]) // 2
             types_arr[iy - YMIN, ix - XMIN] = dom
@@ -119,8 +134,7 @@ def main():
             # TGrid overlay 16-bit cells: high byte 0x80 is the base grass layer;
             # low-byte-only cells (high byte 0, low byte nonzero) are the ground
             # overlay layer (dirt paths/patches). Keep that as a 1-byte mask.
-            ov = int(overlay[iy, ix])
-            if (ov & 0xFF00) == 0 and (ov & 0xFF) != 0:
+            if overlay is not None and overlay[iy, ix, 1] == 0 and overlay[iy, ix, 0] != 0:
                 overlay_arr[iy - YMIN, ix - XMIN] = 1
             if dom == 0:
                 color = HEIGHT_COLORS[min(h, len(HEIGHT_COLORS) - 1)]
@@ -138,7 +152,8 @@ def main():
 
     terrain_path = os.path.join(STATE, "terrain.json")
     try:
-        meta = json.load(open(terrain_path, encoding="utf8"))
+        with open(terrain_path, encoding="utf8") as f:
+            meta = json.load(f)
     except (OSError, ValueError):
         # A clean distribution intentionally ships no terrain cache, so the
         # first map build must be able to create terrain.json from scratch.
@@ -179,8 +194,16 @@ def main():
     meta["grid_types_b64"] = base64.b64encode(types_arr.tobytes()).decode("ascii")
     meta["grid_heights_b64"] = base64.b64encode(heights_arr.tobytes()).decode("ascii")
     meta["grid_overlay_b64"] = base64.b64encode(overlay_arr.tobytes()).decode("ascii")
+    meta["grid_material_b64"] = base64.b64encode(material_arr.tobytes()).decode("ascii")
+    meta["grid_material_shape"] = [W, H, 2]
+    meta["ground_materials"] = {"0": "default_grass_or_beach", "5": "light_dirt_road",
+                                 "9": "asphalt", "13": "dark_dirt_road"}
     meta.pop("grid_levels_b64", None)
-    digest = hashlib.sha1(types_arr.tobytes() + heights_arr.tobytes() + overlay_arr.tobytes()).hexdigest()[:16]
+    # The same cropped bitmap can move to a new world location.
+    signature = hashlib.sha1(json.dumps(meta["grid_region"]).encode("ascii"))
+    for layer in (types_arr, heights_arr, overlay_arr, material_arr):
+        signature.update(layer.tobytes())
+    digest = signature.hexdigest()[:16]
     meta["terrain_id"] = digest
     meta["terrain_built_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     meta["height_unit"] = HEIGHT_UNIT
@@ -193,8 +216,8 @@ def main():
         "height_scale_m": HEIGHT_SCALE_M,
         "max_height": int(heights_arr.max()),
         "note": ("Absolute per-vertex terrain height levels from the live TGrid height layer (0..8; "
-                 "one level is about 0.6 m). Each cell is a flat step at the maximum of its four "
-                 "vertex levels; its land colour is layer = height+1, alternating light/green. "
+                 "one level is about 0.6 m). Cells use the maximum corner height on full maps "
+                 "and the median on small islands. Land colours alternate by height. "
                  "No cliff outline is drawn; steps are shown by the 2.5D geometry itself."),
     }
     with open(terrain_path, "w", encoding="utf8") as f:
@@ -203,7 +226,8 @@ def main():
     print(json.dumps({"terrain_bg_png_bytes": len(raw), "terrain_json_bytes": os.path.getsize(terrain_path),
                       "image_rect": meta["image_rect"], "island_bounds": island_bounds,
                       "terrain_id": digest, "max_height": int(heights_arr.max()),
-                      "cell_height_hist": hist, "height_unit": HEIGHT_UNIT}, ensure_ascii=False))
+                      "cell_height_hist": hist, "height_unit": HEIGHT_UNIT,
+                      "material_hist": {int(k): int(v) for k, v in zip(*np.unique(material_arr[:, :, 0], return_counts=True))}}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

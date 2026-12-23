@@ -126,7 +126,15 @@ def _terrain_file_valid(path):
     reusable. This also repairs installs whose terrain.json was overwritten by
     an older package while terrain_hash.json still matched the previous map."""
     data = _read_json(path)
-    return bool(data.get("terrain_id") and data.get("grid_region")
+    region = data.get("grid_region") if isinstance(data, dict) else None
+    if not isinstance(region, list) or len(region) != 4:
+        return False
+    width, height = region[2:]
+    material = data.get("grid_material_b64")
+    return bool(data.get("terrain_id") and data.get("height_unit") == 1
+                and type(width) is int and type(height) is int and width > 0 and height > 0
+                and data.get("grid_material_shape") == [width, height, 2]
+                and isinstance(material, str) and len(material) == (2 * width * height + 2) // 3 * 4
                 and data.get("grid_types_b64") and data.get("grid_heights_b64")
                 and data.get("grid_overlay_b64"))
 
@@ -200,7 +208,12 @@ def _terrain_hash():
     """
     h = hashlib.sha256()
     base = os.path.join(HERE, "state", "terrain-live")
-    for name in ("tile-array.bin", "heightmap-levels.bin", "overlay-array.bin"):
+    # Only stable placement fields belong here. A different timestamp or
+    # array address must not trigger a rebuild on each capture.
+    probe = _read_json(os.path.join(base, "probe.json"))
+    tile = (probe.get("saved") or {}).get("tile") or {}
+    h.update(json.dumps([tile.get("width"), tile.get("height"), probe.get("origin_grid")]).encode("ascii"))
+    for name in ("tile-array.bin", "heightmap-levels.bin", "overlay-array.bin", "material-array.bin"):
         path = os.path.join(base, name)
         if os.path.exists(path):
             h.update(name.encode("ascii"))

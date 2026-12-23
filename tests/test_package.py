@@ -12,7 +12,7 @@ import zipfile
 from tools import build_portable as portable
 
 
-def launcher_header(revision=0x10000):
+def launcher_header(revision=0x10001):
     # Only the fields read by the preflight check. This fixture is not executable.
     data = bytearray(256)
     data[:2] = b"MZ"
@@ -34,6 +34,7 @@ class PortableTest(unittest.TestCase):
         source = patch.object(portable, "ROOT", self.root)
         source.start()
         self.addCleanup(source.stop)
+        self.assets = self.root / "maps.zip"
         self.seed = self.root / "original.zip"
         self.output = self.root / "dist" / "portable.zip"
         self.launcher = self.root / portable.LAUNCHER
@@ -49,19 +50,23 @@ class PortableTest(unittest.TestCase):
             "state/wildlife.sqlite3": b"private", "state/wildlife.sqlite3-wal": b"private",
             "state/terrain.json": json.dumps({**self.names, "grid": "private"}).encode(),
             "state/star_map.json": b"private", "state/game_profile.json": b"private",
-            "state/terrain_names.json": b"private", "snapshot_server.py": b"old code",
+            "state/terrain_names.json": json.dumps(self.names).encode(), "snapshot_server.py": b"old code",
             "README.md": b"old docs", "icons/item.png": b"public icon",
         })
 
     def write_seed(self):
         with zipfile.ZipFile(self.seed, "w") as z:
             for name, data in self.entries.items():
-                z.writestr(name, data)
+                z.writestr(name, b"obsolete" if name.startswith(("map-assets/", "state/")) else data)
+        with zipfile.ZipFile(self.assets, "w") as z:
+            for name, data in self.entries.items():
+                z.writestr(name, b"obsolete" if name.startswith(("icons/", "runtime/")) else data)
         return hashlib.sha256(self.seed.read_bytes()).hexdigest()
 
     def build_fixture(self, launcher=None):
-        with patch.object(portable, "SEED_SHA256", self.write_seed()):
-            return portable.build(self.seed, self.output, launcher)
+        with patch.object(portable, "SEED_SHA256", self.write_seed()), patch.object(
+                portable, "ASSETS_SHA256", hashlib.sha256(self.assets.read_bytes()).hexdigest()):
+            return portable.build(self.seed, self.output, launcher, assets=self.assets)
 
     def test_allowlist_and_reproducibility(self):
         for name in ("runtime/python.exe", "map-assets/config.json", "icons/item.png",
@@ -116,9 +121,11 @@ class PortableTest(unittest.TestCase):
     def test_requires_original_seed_and_protects_input(self):
         digest = self.write_seed()
         with self.assertRaisesRegex(ValueError, "SHA256"):
-            portable.build(self.seed, self.output)
+            portable.build(self.seed, self.output, assets=self.assets)
         with self.assertRaisesRegex(ValueError, "replace"):
-            portable.build(self.seed, self.seed)
+            portable.build(self.seed, self.seed, assets=self.assets)
+        with self.assertRaisesRegex(ValueError, "replace"):
+            portable.build(self.seed, self.assets, assets=self.assets)
         self.assertEqual(digest, hashlib.sha256(self.seed.read_bytes()).hexdigest())
         self.assertFalse(self.output.exists())
 
@@ -126,14 +133,14 @@ class PortableTest(unittest.TestCase):
         self.entries["星布谷地资源地图.exe"] = launcher_header()
         with self.assertRaisesRegex(ValueError, "seed launcher"):
             self.build_fixture()
-        for data in (launcher_header(revision=0), launcher_header(revision=1), launcher_header(revision=2),
+        for data in (launcher_header(revision=0x10000), launcher_header(revision=0), launcher_header(revision=1), launcher_header(revision=2),
                      launcher_header(revision=3), launcher_header(revision=4), launcher_header().replace("程序文件".encode("utf-16le"), b""), b"MZ"):
             self.launcher.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "ResourceMapLauncher"):
                 self.build_fixture()
 
     def test_missing_code_or_resource(self):
-        for name in ("runtime/python.exe", "icons/manifest.json", "map-assets/models-3d.json"):
+        for name in ("runtime/python.exe", "icons/manifest.json", "map-assets/road-palette.js", "map-assets/models-3d.json"):
             data = self.entries.pop(name)
             with self.assertRaisesRegex(ValueError, "Missing"):
                 self.build_fixture()
@@ -148,7 +155,7 @@ class PortableTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsafe"):
                 self.build_fixture()
             del self.entries[name]
-        self.entries["state/terrain.json"] = b'{"names":{"1":{"private":1}}}'
+        self.entries["state/terrain_names.json"] = b'{"names":{"1":{"private":1}}}'
         with self.assertRaisesRegex(ValueError, "name table"):
             self.build_fixture()
 

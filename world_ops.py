@@ -40,6 +40,7 @@ SYM = {
     "layers": "<symbol:0xa28d083b55a2399f>",
     "tile": "<symbol:0xa7a97dbba55d8ba7>",
     "overlay": "<symbol:0xfb77c2a60d8fda5f>",
+    "material": "<symbol:0xed51a5002ed7cda1>",
     "height_mgr": "<symbol:0xb4189715df9e51a4>",
     "height_a": "<symbol:0xb4e3743ad9a686b1>",
     "height_b": "<symbol:0xf0064e6c00cb5f3f>",
@@ -373,12 +374,17 @@ def extract_terrain(snap, r):
             except Exception:
                 pass
             extras = {"tile": tile, "heightmap": heightmap}
-            for key, field_key in (("overlay", "overlay"),):
+            for key, field_key in (("overlay", "overlay"), ("material", "material")):
                 try:
                     obj = snap.u64(l2 + fs_l2[SYM[field_key]])
-                    extras[key] = read_tarray2d(snap, r, obj)
-                except Exception:
-                    pass
+                    layer = read_tarray2d(snap, r, obj)
+                    if (layer["width"] == tile["width"] and layer["height"] == tile["height"]
+                            and layer["stride"] == 2
+                            and len(layer["data"]) == tile["width"] * tile["height"] * 2):
+                        extras[key] = layer
+                except Exception as exc:
+                    if is_resource_error(exc):
+                        raise
             try:
                 hm_obj = snap.u64(l2 + fs_l2[SYM["height_mgr"]])
                 cl_hm, fs_hm = fmap(r, snap.u64(hm_obj))
@@ -387,8 +393,16 @@ def extract_terrain(snap, r):
             except Exception:
                 pass
             names = {"tile": "tile-array.bin", "heightmap": "heightmap-levels.bin",
-                     "overlay": "overlay-array.bin", "height_a": "height-a.bin",
-                     "height_b": "height-b.bin"}
+                     "overlay": "overlay-array.bin", "material": "material-array.bin",
+                     "height_a": "height-a.bin", "height_b": "height-b.bin"}
+            # An interrupted build can leave optional arrays from another
+            # island. Never let a missing layer inherit an old file.
+            for key in ("material", "overlay"):
+                if key not in extras:
+                    try:
+                        os.remove(os.path.join(TERRAIN_DIR, names[key]))
+                    except FileNotFoundError:
+                        pass
             for key, obj in extras.items():
                 with open(os.path.join(TERRAIN_DIR, names[key]), "wb") as f:
                     f.write(obj["data"])

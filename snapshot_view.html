@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>星布谷地 · 资源地图 v1.1.1.0 · yueying维护版</title>
+  <title>星布谷地 · 资源地图 v1.1.1.1 · yueying维护版</title>
   <style>
     :root { --bg:#f3ecd9; --panel:#fffaf0; --text:#4b3a28; --muted:#8b775c; --line:#e7d7b9; --soft:#f4ebd7; --red:#c13d2e; --green:#5f8f4e; --blue:#3d6f97; --gold:#d8a64c; --shadow:0 12px 32px rgba(96,72,38,.10); }
     * { box-sizing:border-box; }
@@ -644,7 +644,7 @@
       <div class="brand">
         <svg class="brand-ico" viewBox="0 0 64 58" aria-hidden="true"><use href="#ui-brand"/></svg>
         <div>
-          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.1.0 · yueying维护版</span></h1>
+          <h1>星布谷地 · 资源地图<span class="title-version" id="appTitleVersion">v1.1.1.1 · yueying维护版</span></h1>
           <p class="sub" id="subtitle">北京时间 — | — 个有效实体 | — 个有效生物</p>
         </div>
       </div>
@@ -708,6 +708,7 @@
           <div class="bio-row"><span class="bio-label">星级</span><div id="bioStars" class="bio-chips"></div></div>
           <div class="bio-row"><span class="bio-label">品质</span><div id="bioQualities" class="bio-chips"></div></div>
           <div class="bio-row"><span class="bio-label">图鉴</span><div id="bioUncollected" class="bio-chips"></div></div>
+          <div class="bio-row"><span class="bio-label">描边</span><div id="bioAltMode" class="bio-chips"></div></div>
           <div class="bio-row bio-scale-row"><span class="bio-label">大小</span><input type="range" id="bioIconScale" class="bio-scale" min="40" max="125" step="5" value="100" aria-label="生物图标大小百分比"><span id="bioIconScaleValue" class="bio-scale-val">100%</span></div>
           <div id="bioHint" class="bio-hint"></div>
         </section>
@@ -836,9 +837,10 @@
   <div id="tip" class="tip hidden"></div>
   <div id="pin" class="tip card hidden"></div>
 
-  <script src="/map-assets/vendor/three.min.js"></script>
+  <script src="/map-assets/road-palette.js"></script>
+<script src="/map-assets/vendor/three.min.js"></script>
   <script>
-const APP_VERSION="v1.1.1.0";
+const APP_VERSION="v1.1.1.1";
 const APP_EDITION=APP_VERSION+" · yueying维护版";
 document.getElementById("appTitleVersion").textContent=APP_EDITION;
 document.title="星布谷地 · 资源地图 "+APP_EDITION;
@@ -986,9 +988,22 @@ const FLOWER_RULES = [["奶黄","#f4dc7a"],["奶桃","#f6b8c8"],["奶白","#f0ea
 // (island_bounds), so visiting another player's map re-fits the camera.
 const DEFAULT_ISLAND = { x0:329, x1:514, y0:132, y1:259, cx:421.5, cy:195.5 };
 const DEG = Math.PI / 180;
-const state = { data:null, meta:null, names:{}, namesByConfig:{}, officialNamesByConfig:{}, officialNamesByStem:{}, playerDirectory:{}, iconManifest:{by_config:{},by_stem:{}}, starMap:{}, rainbowBannerKey:"", qualityByName:{}, qualityByConfig:{}, bioTypes:new Set(["insect","fish","coast"]), bioStars:new Set(["1","2","3","rainbow"]), bioQualities:new Set(["white","purple","gold"]), bioUncollectedOnly:false, bioStarUncollectedOnly:false, bioIconScale:1, hidePlayerIdentity:false, enabled:new Set(), legendAllVisible:true, knownKinds:new Set(), initialized:false, selected:null, extent:"main", labels:true, lastFrame:-1, lastOk:0, byGuid:new Map(), contained:new Set(), containerContents:new Map(), terrainReady:false, maxHeight:0, terrainId:null, reefGroups:[], reefGroupByGuid:new Map(), fishGroups:[], fishInfoByGuid:new Map(), hits:[], hoverGuid:null, pointer:{x:0,y:0,inside:false}, noticesCollapsed:false };
+const state = { data:null, meta:null, names:{}, namesByConfig:{}, officialNamesByConfig:{}, officialNamesByStem:{}, playerDirectory:{}, iconManifest:{by_config:{},by_stem:{}}, starMap:{}, rainbowBannerKey:"", qualityByName:{}, qualityByConfig:{}, bioTypes:new Set(["insect","fish","coast"]), bioStars:new Set(["1","2","3","rainbow"]), bioQualities:new Set(["white","purple","gold"]), bioUncollectedOnly:false, bioStarUncollectedOnly:false, altHideQuality:false, altHideRainbow:false, altHideUncollected:false, bioIconScale:1, hidePlayerIdentity:false, enabled:new Set(), legendAllVisible:true, knownKinds:new Set(), initialized:false, selected:null, extent:"main", labels:true, lastFrame:-1, lastOk:0, byGuid:new Map(), contained:new Set(), containerContents:new Map(), terrainReady:false, maxHeight:0, terrainId:null, reefGroups:[], reefGroupByGuid:new Map(), fishGroups:[], fishInfoByGuid:new Map(), hits:[], hoverGuid:null, pointer:{x:0,y:0,inside:false}, noticesCollapsed:false };
 state.monitoring=false;
+try {
+  const alt=JSON.parse(localStorage.getItem("pp-alt-mode")||"{}");
+  state.altHideQuality=!!alt.quality; state.altHideRainbow=!!alt.rainbow; state.altHideUncollected=!!alt.uncollected;
+} catch(_) {}
+function saveAltMode(){
+  try { localStorage.setItem("pp-alt-mode", JSON.stringify({quality:state.altHideQuality,rainbow:state.altHideRainbow,uncollected:state.altHideUncollected})); } catch(_) {}
+}
 const cam = { tx:DEFAULT_ISLAND.cx, tz:DEFAULT_ISLAND.cy, yaw:32*DEG, pitch:58*DEG, zoom:4.2, panX:0, panY:0, dist:340, ortho:false };
+// Free perspective camera. Fit chooses a 42-degree base lens; user zoom is
+// optical (focal length only), not a dolly into the map. There is no
+// orthographic projection or adjustable perspective-strength control.
+const CAMERA_FOV = 42*DEG;
+function cameraFocalPx(){ return Math.max(1,VH)/(2*Math.tan(CAMERA_FOV/2)); }
+function cameraDistance(){ return Math.max(1,cam.dist||340); }
 // View lock: click a compass cardinal to freeze yaw, while zoom and pitch
 // remain interactive. Yaw is defined so clicking W puts the camera west of
 // the center and looks east (and similarly for the other three directions).
@@ -1059,21 +1074,182 @@ let grassCells = new Set();
 // Footprint of the 80046 youlin plaza. Road overlay/depth is omitted under it
 // so the large area model owns the surface; otherwise terrain depth/road
 // texture can fight the plaza at its edges/underside.
-let plazaFoot = null;
-const inPlazaFoot = (x,y)=>!!plazaFoot && x>=plazaFoot.x0 && x<=plazaFoot.x1 && y>=plazaFoot.y0 && y<=plazaFoot.y1;
+let plazaFoot = null, plazaFeet = [];
+const inPlazaFoot = (x,y)=>plazaFeet.some(f=>x>=f.x0 && x<=f.x1 && y>=f.y0 && y<=f.y1);
 // The plaza is a 20x27 flat slab. Its anchor can sit on a lower cell while
 // the footprint covers higher terraces, which made it look sunk from some
 // camera angles. Lift it above the highest terrain cell under the footprint.
 function plazaTopHeight(gx,gy){
   let top=heightAtLevel(Math.round(gx),Math.round(gy))*unitH;
-  if(!plazaFoot) return top;
-  for(let y=Math.floor(plazaFoot.y0); y<=Math.ceil(plazaFoot.y1); y++){
-    for(let x=Math.floor(plazaFoot.x0); x<=Math.ceil(plazaFoot.x1); x++){
-      const th=typeAt(x,y)===2 ? 0 : heightAtLevel(x,y)*unitH;
-      if(th>top) top=th;
+  for(const foot of plazaFeet){
+    for(let y=Math.floor(foot.y0); y<=Math.ceil(foot.y1); y++){
+      for(let x=Math.floor(foot.x0); x<=Math.ceil(foot.x1); x++){
+        const th=typeAt(x,y)===2 ? 0 : heightAtLevel(x,y)*unitH;
+        if(th>top) top=th;
+      }
     }
   }
   return top;
+}
+const ROAD_PALETTE = window.ROAD_PALETTE || {};
+const roadImages = {}, roadInnerImages = {};
+let roadImagesPending = 0, roadReady = false, roadVersion = 0;
+let roadLookup = null, roadLookupSource = null;
+let _roadPlanOrigin = null;
+let _tgUV = null, _tgWhiteUV = null, _tgRoadAtlas = null;
+const ROAD_PATTERN_ALPHA = 0.58;
+const ROAD_EDGE_ALPHA = 1.0;
+const ROAD_EDGE_FRAC = 0.2;
+const _roadCanvases = new Map();
+const _roadThreeTextures = new Map();
+const _roadPatterns = new Map();
+
+function roadAvg(e){
+  return (Array.isArray(e.avg) && e.avg.length===3) ? e.avg : (Array.isArray(e.rgb) ? e.rgb : [128,128,128]);
+}
+function groundMaterialColor(cell, base){
+  if(!cell || (cell.t!==0 && cell.t!==3)) return base;
+  const e=ROAD_PALETTE[String(cell.material)];
+  if(e){ const a=roadAvg(e); return `rgb(${a[0]},${a[1]},${a[2]})`; }
+  return base;
+}
+function refreshRoadLookup(){
+  // terrainCells is populated in place after first render; an early empty
+  // lookup must not be treated as valid for the same array reference.
+  if(roadLookupSource===terrainCells && roadLookup && roadLookup.size===terrainCells.length) return;
+  roadLookupSource=terrainCells;
+  roadLookup=new Map();
+  for(const c of terrainCells) roadLookup.set(c.x+","+c.y,c);
+}
+function roadMask(cell){
+  const e=ROAD_PALETTE[String(cell.material)];
+  if(!e || !e.edge) return 0;
+  refreshRoadLookup();
+  const same=(dx,dy)=>{
+    const n=roadLookup.get((cell.x+dx)+","+(cell.y+dy));
+    return !!n && n.material===cell.material;
+  };
+  let m=0;
+  if(same(0,-1)) m|=1;   // N
+  if(same(1,0))  m|=2;   // E
+  if(same(0,1))  m|=4;   // S
+  if(same(-1,0)) m|=8;   // W
+  if(same(1,-1)) m|=16;  // NE
+  if(same(1,1))  m|=32;  // SE
+  if(same(-1,1)) m|=64;  // SW
+  if(same(-1,-1))m|=128; // NW
+  return m;
+}
+function initRoadTextures(){
+  const ids=Object.keys(ROAD_PALETTE);
+  if(!ids.length){ roadReady=true; return; }
+  let total=0; for(const id of ids) total += ROAD_PALETTE[id].inner ? 2 : 1;
+  roadImagesPending=total;
+  const done=()=>{
+    roadImagesPending=Math.max(0,roadImagesPending-1);
+    if(roadImagesPending===0){
+      roadReady=true; roadVersion++;
+      if(terrainGL) terrainGL.key="";
+      if(typeof redraw==="function") redraw(true);
+    }
+  };
+  for(const id of ids){
+    const e=ROAD_PALETTE[id];
+    const full=new Image(); full.onload=()=>{roadImages[id]=full; done();}; full.onerror=done; full.src=e.tex;
+    if(e.inner){
+      const inner=new Image(); inner.onload=()=>{roadInnerImages[id]=inner; done();}; inner.onerror=done; inner.src=e.inner;
+    }
+  }
+}
+function invalidateRoadTextures(){
+  roadVersion++;
+  _roadCanvases.clear(); _roadPatterns.clear(); _roadThreeTextures.clear();
+  if(terrainGL) terrainGL.key="";
+  if(typeof redraw==="function") redraw(true);
+}
+function roadTileCanvas(material, mask){
+  const id=String(material), e=ROAD_PALETTE[id], full=roadImages[id];
+  if(!e || !full || !full.complete || !full.naturalWidth) return null;
+  mask = e.edge ? (mask|0) : 0;
+  const key=id+"|"+mask;
+  let c=_roadCanvases.get(key); if(c) return c;
+  const s=full.naturalWidth;
+  c=document.createElement("canvas"); c.width=c.height=s;
+  const g=c.getContext("2d");
+  const a=roadAvg(e);
+  g.fillStyle=`rgb(${a[0]},${a[1]},${a[2]})`;
+  g.fillRect(0,0,s,s);
+  const base=(e.edge && roadInnerImages[id]) ? roadInnerImages[id] : full;
+  g.globalAlpha=ROAD_PATTERN_ALPHA;
+  g.drawImage(base,0,0,s,s);
+  g.globalAlpha=1;
+  if(e.edge){
+    const db=s*ROAD_EDGE_FRAC, sb=s*ROAD_EDGE_FRAC;
+    const t=!(mask&1), r=!(mask&2), b=!(mask&4), l=!(mask&8);
+    const piece=(sx,sy,sw,sh,dx,dy,dw,dh)=>g.drawImage(full,sx,sy,sw,sh,dx,dy,dw,dh);
+    g.globalAlpha=ROAD_EDGE_ALPHA;
+    if(t) piece(sb,0,s-2*sb,sb,db,0,s-2*db,db);
+    if(b) piece(sb,s-sb,s-2*sb,sb,db,s-db,s-2*db,db);
+    if(l) piece(0,sb,sb,s-2*sb,0,db,db,s-2*db);
+    if(r) piece(s-sb,sb,sb,s-2*sb,s-db,db,db,s-2*db);
+    const corners=[
+      {cx:0,cy:0,v:t,h:l,diag:128},
+      {cx:1,cy:0,v:t,h:r,diag:16},
+      {cx:0,cy:1,v:b,h:l,diag:64},
+      {cx:1,cy:1,v:b,h:r,diag:32}
+    ];
+    for(const co of corners){
+      const dx=co.cx*(s-db), dy=co.cy*(s-db);
+      const sx=co.cx*(s-sb), sy=co.cy*(s-sb);
+      if(co.v && co.h) piece(sx,sy,sb,sb,dx,dy,db,db);
+      else if(co.v) piece(sb,sy,sb,sb,dx,dy,db,db);
+      else if(co.h) piece(sx,sb,sb,sb,dx,dy,db,db);
+      else if(!(mask & co.diag)) piece(sx,sy,sb,sb,dx,dy,db,db);
+    }
+    g.globalAlpha=1;
+  }
+  _roadCanvases.set(key,c);
+  return c;
+}
+function roadTexture(material, mask){
+  const id=String(material);
+  const e=ROAD_PALETTE[id]; if(!e) return null;
+  const m=e.edge ? (mask|0) : 0, key=id+"|"+m;
+  let tex=_roadThreeTextures.get(key);
+  if(tex) return tex;
+  const canvas=roadTileCanvas(material,m);
+  if(!canvas) return null;
+  tex=new THREE.CanvasTexture(canvas);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.needsUpdate=true;
+  _roadThreeTextures.set(key,tex);
+  return tex;
+}
+function roadPattern(material, mask){
+  if(!roadReady) return null;
+  const id=String(material), e=ROAD_PALETTE[id]; if(!e) return null;
+  const m=e.edge ? (mask|0) : 0, key=id+"|"+m;
+  const canvas=roadTileCanvas(material,m); if(!canvas) return null;
+  let pat=_roadPatterns.get(key);
+  if(!pat){
+    try{ pat=ctx.createPattern(canvas,"repeat"); }catch(_){ return null; }
+    if(!pat) return null;
+    _roadPatterns.set(key,pat);
+  }
+  try{
+    const sc=Math.max(0.001, cam.zoom/(canvas.width||40));
+    const ox=_roadPlanOrigin ? _roadPlanOrigin[0] : 0;
+    const oy=_roadPlanOrigin ? _roadPlanOrigin[1] : 0;
+    if(pat.setTransform && (pat._zoom!==sc || pat._ox!==ox || pat._oy!==oy)){
+      pat.setTransform(new DOMMatrix().translate(ox,oy).scale(sc,sc));
+      pat._zoom=sc; pat._ox=ox; pat._oy=oy;
+    }
+  }catch(_){}
+  return pat;
+}
+function isRoadCell(cell){
+  return !!cell && !!ROAD_PALETTE[String(cell.material)] && !!roadImages[String(cell.material)];
 }
 const SOIL_TOP = "#6f4c34";
 // TGrid overlay: high-byte 0x80 is the game's default stone-paved ground;
@@ -1112,7 +1288,11 @@ const models2dCanvas = $("models2d"), mctx = models2dCanvas.getContext("2d");
 const iconImageCache = new Map();
 const iconAlphaCache = new Map();
 const ICON_IMAGE_CACHE_LIMIT = 256;
-const SITE_SPRITE_CACHE_LIMIT = 2048;
+const SITE_SPRITE_CACHE_LIMIT = 1024;
+const ICON_ALPHA_CACHE_LIMIT = 256;
+const FALLBACK_ICON_CACHE_LIMIT = 64;
+const BIO_SPRITE_CACHE_LIMIT = 192;
+const FISH_OUTLINE_CACHE_LIMIT = 512;
 function trimMapCache(map, limit){
   while(map.size > limit){
     const oldest = map.keys().next().value;
@@ -1149,6 +1329,8 @@ function siteModelKeyUncached(e){
   // full cactus tree.
   if(kind==="item" || kind==="collectible") return "";
   const cfg=String(e.config_id||0);
+  // 塔法营地(80051) is another entity of the central-plaza model.
+  if(cfg==="80051") return "custom/youlin-plaza";
   // Dedicated low-poly ore meshes (faceted rock + crystal clusters), instead
   // of the old block-stack fallback.
   if(cfg==="39001") return "custom/ore-iron";
@@ -1246,13 +1428,13 @@ function terrainOccluded(gx,gy,baseH){
   // and was falsely hiding creature icons. Skip that cheap occlusion test there.
   if(cam.pitch > 74*DEG) return false;
   const s=Math.sin(cam.yaw), c=Math.cos(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
-  const dist=Math.max(1,cam.dist||340);
+  const dist=cameraDistance();
   const px=gx, py=baseH+0.45, pz=-gy;
   if(cam.ortho){
     // Orthographic view: rays are parallel to the view direction, so march
     // away from the icon toward the camera with a fixed direction.
-    const dx=s*sp, dy=cp, dz=c*sp;
-    const k=0.6/Math.max(.2,sp);
+    const dx=s*cp, dy=sp, dz=c*cp;
+    const k=0.6/Math.max(.2,cp);
     const maxY=(state.maxHeight||8)*unitH+6;
     for(let i=1;i<=180;i++){
       const x=px+dx*k*i, y=py+dy*k*i, z=pz+dz*k*i;
@@ -1264,7 +1446,7 @@ function terrainOccluded(gx,gy,baseH){
     }
     return false;
   }
-  const ex=cam.tx+dist*s*sp, ey=dist*cp, ez=-cam.tz+dist*c*sp;
+  const ex=cam.tx+dist*s*cp, ey=dist*sp, ez=-cam.tz+dist*c*cp;
   const dx=ex-px, dy=ey-py, dz=ez-pz;
   const len=Math.hypot(dx,dz);
   if(len<1e-6) return false;
@@ -1299,7 +1481,8 @@ function siteSpriteInfo(e,kind){
 }
 function isPlazaEntity(e){
   if(!e) return false;
-  if(String(e.config_id)==="80046") return true;
+  const cfg=String(e.config_id??"");
+  if(cfg==="80046" || cfg==="80051") return true;
   if(/hexiayingdi/i.test(e.asset_path||"")) return true;
   try { return siteModelKey(e)==="custom/youlin-plaza"; } catch(_) { return false; }
 }
@@ -1351,7 +1534,7 @@ function buildTerrainDepthMesh(){
     const x=cell.x, y=cell.y, h=cell.h;
     // Stone tops are owned by the textured overlay (skip them here to avoid
     // z-fighting); the plaza footprint is owned by the plaza model itself.
-    if(!isStoneCell(x,y) && !inPlazaFoot(x,y)) quad([x-.5,h,-(y-.5)],[x+.5,h,-(y-.5)],[x+.5,h,-(y+.5)],[x-.5,h,-(y+.5)]);
+    if(!isStoneCell(x,y) && !inPlazaFoot(x,y) && !soilCells.has(x+","+y)) quad([x-.5,h,-(y-.5)],[x+.5,h,-(y-.5)],[x+.5,h,-(y+.5)],[x-.5,h,-(y+.5)]);
     const nH=(nx,ny)=> typeAt(nx,ny)===2 ? 0 : heightAtLevel(nx,ny)*unitH;
     let nh=nH(x-1,y);
     if(nh<h-1e-6) quad([x-.5,nh,-(y-.5)],[x-.5,nh,-(y+.5)],[x-.5,h,-(y+.5)],[x-.5,h,-(y-.5)]);
@@ -1497,11 +1680,31 @@ function buildGrassBorders(){
   if(models3D.grassMaterial) models3D.grassMaterial.depthWrite=true;
 }
 
+// A context can disappear after successful initialization. Keep the 2D
+// fallback interactive during recovery and invalidate both canvas layers.
+function watchRenderer(layer, isTerrain){
+  const canvas=layer.renderer.domElement;
+  function update(lost){
+    layer.ready=!lost && (isTerrain || !!layer.data);
+    if(isTerrain){ layer.key=""; terrainKey=""; }
+    else { layer.instancesKey=-1; layer.terrainKey=""; }
+    state.mapKey=null;
+    scheduleRedraw(true);
+  }
+  canvas.addEventListener("webglcontextlost",event=>{
+    event.preventDefault();
+    update(true);
+  });
+  canvas.addEventListener("webglcontextrestored",()=>update(false));
+  if(layer.renderer.getContext().isContextLost()) update(true);
+}
 function initModels3D(){
   if(!window.THREE) return;
   const c3d=document.getElementById("models3d");
   if(!c3d) return;
-  const renderer=new THREE.WebGLRenderer({canvas:c3d,alpha:true,antialias:true});
+  let renderer;
+  try{ renderer=new THREE.WebGLRenderer({canvas:c3d,alpha:true,antialias:true}); }
+  catch(_){ return; }
   renderer.setClearColor(0x000000,0);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.shadowMap.enabled=true;
@@ -1540,9 +1743,10 @@ function initModels3D(){
     stoneMaterial.map=tex; stoneMaterial.color.set(0xffffff); stoneMaterial.needsUpdate=true;
   });
   models3D={renderer,scene,camera,material,stationMaterial,terrainMaterial,stoneMaterial,grassMaterial,shadowCatcherMaterial,ambient,sun:dl,fill,terrainMesh:null,shadowCatcher:null,seaShadow:null,stoneMesh:null,grassMesh:null,terrainKey:"",stoneKey:"",instancesKey:-1,meshes:new Map(),data:null,ready:false,c3d,sizeKey:""};
+  watchRenderer(models3D,false);
   applyThemeLighting();
   fetch("/map-assets/models-3d.json").then(r=>r.json()).then(data=>{
-    models3D.data=data; models3D.ready=true; scheduleIconRedraw();
+    models3D.data=data; models3D.ready=!renderer.getContext().isContextLost(); scheduleIconRedraw();
   }).catch(()=>{});
 }
 
@@ -1640,10 +1844,10 @@ function buildModelGeometryM3D(key){
 // rigid camera, so feed the same transform to WebGL as a projection matrix.
 function projection3DM(){
   const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
-  const dist=Math.max(1, cam.dist||340), zoom=cam.zoom, tx=cam.tx, tz=cam.tz;
+  const dist=cameraDistance(), zoom=cam.zoom, tx=cam.tx, tz=cam.tz;
   const rX=[c,0,-s, -c*tx - s*tz];
   const rY=[sp*s,-cp,sp*c, -sp*s*tx + sp*c*tz];
-  const rD=[-sp*s,-cp,-sp*c, dist + sp*s*tx - sp*c*tz];
+  const rD=[-cp*s,0,-cp*c, dist + cp*s*tx - cp*c*tz];
   const m=new THREE.Matrix4();
   if(cam.ortho){
     // No perspective divide: x/y come straight from the rotated view plane and
@@ -1728,17 +1932,83 @@ function _modelInstancesKey(instances){
   return h;
 }
 
+// Subtle watermark text baked as model-local textured geometry. Using the
+// same instance matrices as the roof/plaza model means the decal is flush on
+// the real surface (no floating plane, no mirrored back-face).
+function modelDecalSpec(key){
+  if(key==="custom/youlin-center"){
+    const a=28.217*Math.PI/180;
+    // Small central text patch, transparent and flush on the south roof slope.
+    // Keep it away from the trees/chimney at the roof edges to avoid clipping.
+    return {w:4.2,d:0.86,x:0,y:3.0207+0.003*Math.cos(a),z:1.025+0.003*Math.sin(a),tilt:a-Math.PI/2,color:"rgba(6,24,12,0.09)",bg:null};
+  }
+  if(key==="custom/youlin-plaza") return {w:18.0,d:4.2,x:0,y:0.13,z:10.4,color:"rgba(86,88,82,0.08)",bg:null};
+  return null;
+}
+function modelDecalTexture(key){
+  const spec=modelDecalSpec(key);
+  const c=document.createElement("canvas"); c.width=1024; c.height=256;
+  const g=c.getContext("2d");
+  g.clearRect(0,0,c.width,c.height);
+  if(spec.bg){ g.fillStyle=spec.bg; g.fillRect(0,0,c.width,c.height); }
+  g.fillStyle=spec.color;
+  g.font='600 58px "Microsoft YaHei","Noto Sans SC",sans-serif';
+  g.textAlign="center"; g.textBaseline="middle";
+  g.fillText("开源软件，免费发布，收费侵权。", c.width/2, c.height/2);
+  const t=new THREE.CanvasTexture(c);
+  t.minFilter=THREE.LinearFilter; t.magFilter=THREE.LinearFilter; t.generateMipmaps=false;
+  return t;
+}
+function modelDecalGeometry(key){
+  const spec=modelDecalSpec(key);
+  const entry=models3D.data[key];
+  const g=new THREE.PlaneGeometry(spec.w,spec.d);
+  if(spec.tilt!=null){
+    g.rotateX(spec.tilt);
+  }else{
+    g.rotateX(-Math.PI/2);
+    g.rotateY(Math.PI);
+  }
+  g.translate(spec.x,spec.y,spec.z);
+  // model geometry is normalized to height 1 (then instance-scaled by h), so
+  // the decal must use the same rawH/center transform to stay on the surface.
+  let minx=1e9,miny=1e9,minz=1e9,maxx=-1e9,maxy=-1e9,maxz=-1e9;
+  for(const part of entry.parts||[]){
+    const pg=partGeometryM3D(part); if(!pg) continue;
+    const pp=pg.getAttribute("position");
+    if(pp) for(let i=0;i<pp.count;i++){
+      const x=pp.getX(i),y=pp.getY(i),z=pp.getZ(i);
+      if(x<minx)minx=x; if(x>maxx)maxx=x;
+      if(y<miny)miny=y; if(y>maxy)maxy=y;
+      if(z<minz)minz=z; if(z>maxz)maxz=z;
+    }
+    pg.dispose();
+  }
+  const rawH=Math.max(.001,maxy-miny), ns=1/rawH;
+  if(entry.preserveXZ) g.translate(0,-miny,0);
+  else g.translate(-(minx+maxx)/2,-miny,-(minz+maxz)/2);
+  g.scale(ns,ns,ns);
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
+function modelDecalMaterial(key){
+  const spec=modelDecalSpec(key);
+  return new THREE.MeshBasicMaterial({map:modelDecalTexture(key),transparent:!spec.bg,opacity:1,depthWrite:!!spec.bg,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+}
+
 function renderModels3D(instances){
   if(!models3D || !models3D.ready || !VW || !VH || !window.THREE) return;
   const {renderer,scene,camera,material}=models3D;
   const planMode=isPlanMode();
-  // Top-down orthographic makes coplanar model parts and terrain overlays
-  // flicker badly. In plan view draw the model meshes as a stable painted
-  // layer (no depth test), and hide the terrain depth/stone/grass overlays.
-  if(material){ material.depthTest=!planMode; material.depthWrite=!planMode; }
-  if(models3D.stationMaterial){ models3D.stationMaterial.depthTest=!planMode; models3D.stationMaterial.depthWrite=!planMode; }
-  if(models3D.playerOutlineMat) models3D.playerOutlineMat.depthTest=!planMode;
-  const tkey=String(state.terrainId||"")+"|"+terrainCells.length+"|"+unitH+"|"+(state.maxHeight||0)+"|"+(plazaFoot?Math.round(plazaFoot.x0)+","+Math.round(plazaFoot.y0):"");
+  // Near-90° free view has the same coplanar z-fighting as plan view (the
+  // plaza layers, crop/soil models and terrain depth overlays nearly overlap).
+  // Switch to the stable depthless model layer above 80° too; plan mode keeps
+  // its full depthless look.
+  const nearTop=planMode || Math.sin(cam.pitch) > 0.9848; // >80 degrees
+  if(material){ material.depthTest=!nearTop; material.depthWrite=!nearTop; }
+  if(models3D.stationMaterial){ models3D.stationMaterial.depthTest=!nearTop; models3D.stationMaterial.depthWrite=!nearTop; }
+  if(models3D.playerOutlineMat) models3D.playerOutlineMat.depthTest=!nearTop;
+  const tkey=String(state.terrainId||"")+"|"+terrainCells.length+"|"+soilKey+"|"+unitH+"|"+(state.maxHeight||0)+"|"+(plazaFoot?Math.round(plazaFoot.x0)+","+Math.round(plazaFoot.y0):"");
   if(models3D.terrainKey!==tkey){
     models3D.terrainKey=tkey;
     buildTerrainDepthMesh();
@@ -1788,11 +2058,27 @@ function renderModels3D(instances){
     }
     const mesh=info.mesh;
     mesh.count=arr.length;
+    let decalInfo=null;
+    if(key==="custom/youlin-center" || key==="custom/youlin-plaza"){
+      if(!models3D.decalMeshes) models3D.decalMeshes=new Map();
+      decalInfo=models3D.decalMeshes.get(key);
+      if(!decalInfo || decalInfo.capacity<arr.length){
+        if(decalInfo){ scene.remove(decalInfo.mesh); if(decalInfo.mesh.dispose) decalInfo.mesh.dispose(); }
+        const dm=new THREE.InstancedMesh(modelDecalGeometry(key),modelDecalMaterial(key),Math.max(1,arr.length));
+        dm.frustumCulled=false; dm.renderOrder=4; dm.castShadow=false; dm.receiveShadow=false;
+        dm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        scene.add(dm);
+        decalInfo={mesh:dm,capacity:Math.max(1,arr.length)};
+        models3D.decalMeshes.set(key,decalInfo);
+      }
+      decalInfo.mesh.count=arr.length;
+      decalInfo.mesh.visible=true;
+    }
     const h=models3D.data[key].h;
     const yawOff=models3D.data[key].yawOffset||0;
     const m=_m3Tmp.m, q=_m3Tmp.q, up=_m3Tmp.up, pos=_m3Tmp.pos, scale=_m3Tmp.scale, color=_m3Tmp.color;
     const sx=models3D.data[key].scaleXZ||1;
-    const yoff=models3D.data[key].yOffset||0;
+    const yoff=(models3D.data[key].yOffset||0)+(key==="custom/youlin-plaza" ? 0.18 : 0);
     for(let i=0;i<arr.length;i++){
       const ent=arr[i];
       q.setFromAxisAngle(up, (ent.yaw||0)+yawOff);
@@ -1800,6 +2086,7 @@ function renderModels3D(instances){
       scale.set(h*sx,h,h*sx);
       m.compose(pos, q, scale);
       mesh.setMatrixAt(i,m);
+      if(decalInfo) decalInfo.mesh.setMatrixAt(i,m);
       if(key==="custom/player-cap"){
         _m3Tmp.outline.copy(m).scale(pos.set(1.012,1.012,1.012));
         playerOutlineMats.push(_m3Tmp.outline.clone());
@@ -1808,13 +2095,18 @@ function renderModels3D(instances){
       mesh.setColorAt(i,color.setRGB(t[0],t[1],t[2]));
     }
     mesh.instanceMatrix.needsUpdate=true;
+    if(decalInfo) decalInfo.mesh.instanceMatrix.needsUpdate=true;
     if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     mesh.visible=true;
    }
    syncPlayerOutlines(playerOutlineMats);
    for(const [key,info] of models3D.meshes){
     if(!groups.has(key)) info.mesh.count=0;
+    // Depthless plan/near-top layer: draw the plaza slab before buildings.
+    // Otherwise the later plaza floor quads overdraw roofs while shadows remain.
+    if(key==="custom/youlin-plaza") info.mesh.renderOrder=-5;
    }
+   if(models3D.decalMeshes) for(const [key,di] of models3D.decalMeshes) if(!groups.has(key)) di.mesh.count=0;
    models3D.renderer.shadowMap.needsUpdate=true;
   }
   if(models3D.sun && state.meta && state.meta.grid_region){
@@ -1827,11 +2119,11 @@ function renderModels3D(instances){
     const sc=sun.shadow.camera;
     sc.left=-r; sc.right=r; sc.top=r; sc.bottom=-r; sc.near=.5; sc.far=r*4+maxH*2; sc.updateProjectionMatrix();
   }
-  if(models3D.shadowCatcher) models3D.shadowCatcher.visible=!planMode;
-  if(models3D.seaShadow) models3D.seaShadow.visible=!planMode;
-  if(models3D.terrainMesh) models3D.terrainMesh.visible=!planMode;
-  if(models3D.stoneMesh) models3D.stoneMesh.visible=!planMode;
-  if(models3D.grassMesh) models3D.grassMesh.visible=!planMode;
+  if(models3D.shadowCatcher) models3D.shadowCatcher.visible=!nearTop;
+  if(models3D.seaShadow) models3D.seaShadow.visible=!nearTop;
+  if(models3D.terrainMesh) models3D.terrainMesh.visible=!nearTop;
+  if(models3D.stoneMesh) models3D.stoneMesh.visible=!nearTop;
+  if(models3D.grassMesh) models3D.grassMesh.visible=!nearTop;
   const m=projection3DM();
   camera.projectionMatrix.copy(m);
   camera.projectionMatrixInverse.copy(m).invert();
@@ -2174,7 +2466,8 @@ function cellKey(x,y){ return Math.round(x)+","+Math.round(y); }
 function cropSoilSet(entities){
   const out=[]; const set=new Set();
   for(const e of (entities||[])){
-    if(!e.grid_xy || kindOf(e)!=="crop") continue;
+    if(!e.grid_xy) continue;
+    if(kindOf(e)!=="crop" && !isSoilPile(e)) continue;
     const key=cellKey(e.grid_xy[0],e.grid_xy[1]);
     if(!set.has(key)){ set.add(key); out.push(key); }
   }
@@ -2298,10 +2591,18 @@ function decodeTerrain(meta){
   // grid_levels_b64 field was only cliff-edge corner levels; fall back to it
   // if an old terrain.json is still on disk.
   const heights=decodeB64(meta.grid_heights_b64 || meta.grid_levels_b64);
-  unitH = Number(meta.height_unit)||2.0;
+  // One terrain height level is 0.6 m and one map cell is 0.6 m. Older terrain
+  // caches stored height_unit=2.0 (a 2x visual exaggeration); ignore that and
+  // use the physical scale so one level is one cell high.
+  unitH = Math.max(0.1, (Number(meta.height_scale_m)||0.6)/0.6);
   levelGrid = {x0,y0,w,h,data:heights};
   typeGrid = {x0,y0,w,h,data:types};
   overlayGrid = meta.grid_overlay_b64 ? {x0,y0,w,h,data:decodeB64(meta.grid_overlay_b64)} : null;
+  materialGrid = null;
+  if(meta.grid_material_b64){
+    const md = decodeB64(meta.grid_material_b64);
+    if(md && md.length===w*h*2) materialGrid={x0,y0,w,h,data:md};
+  }
   terrainCells = [];
   terrainSortedYaw = null;
   let maxHeight=0;
@@ -2324,7 +2625,10 @@ function decodeTerrain(meta){
     const pmSides = pm ? [shade(sideBase,0.72), shade(sideBase,0.94), shade(sideBase,0.86), shade(sideBase,0.62)] : null;
     const sx = pm ? pmSides[0] : shade(color,0.78);
     const sz = pm ? pmSides[3] : shade(color,0.64);
-    terrainCells.push({x:x0+i, y:y0+j, t, lv, h, color, pmTop:color, pmSides, sx, sz});
+    const mi=materialGrid ? (j*w+i)*2 : -1;
+    const material=mi>=0 ? materialGrid.data[mi] : 0;
+    const materialVariant=mi>=0 ? materialGrid.data[mi+1] : 0;
+    terrainCells.push({x:x0+i, y:y0+j, t, lv, h, color, material, materialVariant, pmTop:color, pmSides, sx, sz});
   }
   // Cache all camera-independent neighbor/wall data once. This keeps the full
   // terrain (all cliff sides, labels, full DPR) while removing per-frame
@@ -2378,8 +2682,9 @@ function heightAtLevel(ix, iy){
 const _camMathCache={yaw:NaN,pitch:NaN,zoom:NaN,dist:NaN,tx:NaN,tz:NaN,panX:NaN,panY:NaN,VW:NaN,VH:NaN,ortho:null,c:1,s:0,sp:0,cp:1};
 function cameraMath(){
   const m=_camMathCache;
-  if(m.yaw!==cam.yaw||m.pitch!==cam.pitch||m.zoom!==cam.zoom||m.tx!==cam.tx||m.tz!==cam.tz||m.panX!==cam.panX||m.panY!==cam.panY||m.VW!==VW||m.VH!==VH||m.ortho!==!!cam.ortho||m.dist!==Math.max(1,cam.dist||340)){
-    m.yaw=cam.yaw; m.pitch=cam.pitch; m.zoom=cam.zoom; m.tx=cam.tx; m.tz=cam.tz; m.panX=cam.panX; m.panY=cam.panY; m.VW=VW; m.VH=VH; m.ortho=!!cam.ortho; m.dist=Math.max(1,cam.dist||340);
+  const cd=cameraDistance();
+  if(m.yaw!==cam.yaw||m.pitch!==cam.pitch||m.zoom!==cam.zoom||m.tx!==cam.tx||m.tz!==cam.tz||m.panX!==cam.panX||m.panY!==cam.panY||m.VW!==VW||m.VH!==VH||m.ortho!==!!cam.ortho||m.dist!==cd){
+    m.yaw=cam.yaw; m.pitch=cam.pitch; m.zoom=cam.zoom; m.tx=cam.tx; m.tz=cam.tz; m.panX=cam.panX; m.panY=cam.panY; m.VW=VW; m.VH=VH; m.ortho=!!cam.ortho; m.dist=cd;
     m.c=Math.cos(cam.yaw); m.s=Math.sin(cam.yaw); m.sp=Math.sin(cam.pitch); m.cp=Math.cos(cam.pitch);
   }
   return m;
@@ -2392,7 +2697,7 @@ function projXZ(x, y, h){
     return [m.VW/2+m.panX+xr*m.zoom, m.VH/2+m.panY+(zr*sp-h*cp)*m.zoom, zr, 1];
   }
   const dist=m.dist;
-  const depth=Math.max(dist-(zr*sp+h*cp), 1);
+  const depth=Math.max(dist-zr*cp, 1);
   const k=m.zoom*dist/depth;
   return [m.VW/2+m.panX+xr*k, m.VH/2+m.panY+(zr*sp-h*cp)*k, zr, dist/depth];
 }
@@ -2402,7 +2707,7 @@ function projXZ(x, y, h){
 // centroid.
 function screenToWorldAtHeight(cx,cy,h){
   const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
-  const dist=Math.max(1, cam.dist||340), zoom=cam.zoom;
+  const dist=cameraDistance(), zoom=cam.zoom;
   const u=cx-(VW/2+cam.panX), v=cy-(VH/2+cam.panY);
   if(cam.ortho){
     const xr=u/zoom, zr=(v/zoom+h*cp)/Math.max(1e-6,sp);
@@ -2410,9 +2715,8 @@ function screenToWorldAtHeight(cx,cy,h){
     return {x:cam.tx+dx, y:cam.tz-dz};
   }
   const t=v/(zoom*dist);
-  const B=(t*dist + 2*h*cp)/(1+t);
-  const zr=(B-h*cp)/sp;
-  const depth=Math.max(1,dist-B);
+  const zr=(t*dist + h*cp)/Math.max(1e-6, sp + t*cp);
+  const depth=Math.max(1,dist-zr*cp);
   const k=zoom*dist/depth;
   const xr=u/k;
   const dx=xr*c+zr*s, dz=-xr*s+zr*c;
@@ -2439,19 +2743,28 @@ function keepViewCenterPivot(pivot){
 function rotateAroundViewCenter(dYaw, dPitch){
   if(isPlanMode()) return;
   if(viewLock && dYaw) return;
-  const pivot=viewCenterPivot();
+  // Standard orbit: the camera target is the screen centre and the rotation
+  // pivot. Do not compensate with lens-shift pan; that made the whole map
+  // appear to scale/drift while rotating.
   cam.yaw += dYaw;
   if(dPitch) cam.pitch=clamp(cam.pitch+dPitch, 28*DEG, 82*DEG);
-  keepViewCenterPivot(pivot);
+}
+function panTargetByScreen(dx,dy){
+  if(!dx && !dy) return;
+  const p0=screenToWorldAtHeight(VW/2,VH/2,0);
+  const p1=screenToWorldAtHeight(VW/2+dx,VH/2+dy,0);
+  cam.tx += p0.x-p1.x;
+  cam.tz += p0.y-p1.y;
+  cam.panX=0; cam.panY=0;
 }
 function zoomForBounds(x0,x1,y0,y1,hmax){
   const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
-  const dist=Math.max(1, cam.dist||340);
+  const dist=cameraDistance();
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
   for(const x of [x0,x1]) for(const y of [y0,y1]) for(const h of [0,hmax]){
     const dx=x-cam.tx, dz=-(y-cam.tz);
     const xr=dx*c-dz*s, zr=dx*s+dz*c;
-    const depth=Math.max(dist-(zr*sp+h*cp), 1);
+    const depth=Math.max(dist-zr*cp, 1);
     const k=dist/depth; // zoom = 1
     const sx=xr*k, sy=(zr*sp-h*cp)*k;
     minX=Math.min(minX,sx); maxX=Math.max(maxX,sx); minY=Math.min(minY,sy); maxY=Math.max(maxY,sy);
@@ -2466,14 +2779,6 @@ function islandBox(){
   }
   return DEFAULT_ISLAND;
 }
-// Scale camera distance with the map so perspective stays natural (not a
-// fisheye) and every map gets a similar strength of perspective.
-function ensureCameraDistance(){
-  const b=islandBox();
-  // 1.8x gives a clearly visible perspective/ortho toggle difference while
-  // staying well short of the 1.0x wide-angle distortion.
-  cam.dist=Math.max(340, Math.hypot(b.x1-b.x0, b.y1-b.y0)*1.8);
-}
 // Cache the unobstructed area on layout changes, never on every frame.
 let mapArea=null;
 function measureMapArea(){
@@ -2486,84 +2791,76 @@ function measureMapArea(){
   const bottom=bar.classList.contains("folded") ? VH : bar.getBoundingClientRect().top;
   mapArea={right,top,bottom};
 }
-// Exact fit for the current perspective camera: project the actual terrain
-// cells (top and bottom corners) and solve zoom/pan from their screen bounds.
-// A bounding box with the maximum map height overestimates and leaves the map
-// too small, so use the real cells when available.
-function fitZoomForTerrain(protectFish=false){
-  const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch);
-  const dist=Math.max(1, cam.dist||340);
-  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
-  const include=(x,y,h)=>{
-    const dx=x-cam.tx, dz=-(y-cam.tz);
-    const xr=dx*c-dz*s, zr=dx*s+dz*c;
-    const depth=Math.max(dist-(zr*sp+h*cp), 1);
-    const k=cam.ortho ? 1 : dist/depth;
-    const sx=xr*k, sy=(zr*sp-h*cp)*k;
-    minX=Math.min(minX,sx); maxX=Math.max(maxX,sx); minY=Math.min(minY,sy); maxY=Math.max(maxY,sy);
-  };
-  // Look at the new frame, including fish that an older terrain boundary
-  // temporarily excluded. Only home / first fit may adjust the camera.
-  const bounds=state.meta?.island_bounds;
+// Fit the whole island by moving the fitted camera distance. After the fit,
+// user zoom changes focal length only (optical zoom), so close inspection does
+// not turn the map into a wide-angle/dolly view.
+function fitDistanceForMap(protectFish=false){
+  // Fit visible fish on first view and Home only. Follow and manual drags keep their targets.
+  const fish=[], bounds=state.meta?.island_bounds;
   if(protectFish && state.data && bounds?.length===4){
     for(const e of frameEntities.get(state.data) || state.data.entities || []){
       const xy=e.grid_xy;
-      if(!xy || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1]) ||
-         kindOf(e)!=="fish" || !insideIslandMargin(e,bounds) || isHiddenEntity(e)) continue;
-      include(xy[0],xy[1],.2);
+      if(xy && Number.isFinite(xy[0]) && Number.isFinite(xy[1]) &&
+         kindOf(e)==="fish" && insideIslandMargin(e,bounds) && !isHiddenEntity(e)) fish.push(xy);
     }
   }
-  const fishLeft=minX, fishRight=maxX, fishTop=minY, fishBottom=maxY;
-  if(terrainCells.length){
-    for(const cell of terrainCells){
-      for(const dx of [-0.5,0.5]) for(const dy of [-0.5,0.5]){
-        include(cell.x+dx, cell.y+dy, 0);
-        include(cell.x+dx, cell.y+dy, cell.h);
+  const {right,top,bottom}=mapArea || {right:VW,top:0,bottom:VH};
+  const pad=Math.min(76*fishIconScaleValue()+28,right*.18), gap=Math.min(76,(bottom-top)*.18);
+  const b=islandBox();
+  const hmax=Math.max(0,(state.maxHeight||0)*unitH);
+  cam.panX=0; cam.panY=0;
+  let d=Math.max(1,cam.dist||340);
+  for(let i=0;i<8;i++){
+    cam.dist=d;
+    cam.zoom=cameraFocalPx()/d;
+    let maxX=1,maxY=1;
+    const include=(x,y,h)=>{
+      const p=projXZ(x,y,h);
+      maxX=Math.max(maxX,Math.abs(p[0]-VW/2));
+      maxY=Math.max(maxY,Math.abs(p[1]-VH/2));
+    };
+    if(terrainCells.length){
+      for(const cell of terrainCells){
+        for(const dx of [-0.5,0.5]) for(const dy of [-0.5,0.5]){
+          include(cell.x+dx,cell.y+dy,0);
+          include(cell.x+dx,cell.y+dy,cell.h);
+        }
       }
+    } else {
+      for(const x of [b.x0,b.x1]) for(const y of [b.y0,b.y1]) for(const h of [0,hmax]) include(x,y,h);
     }
-  } else {
-    const b=islandBox(), hmax=Math.max(3, state.maxHeight||3)*unitH;
-    for(const x of [b.x0,b.x1]) for(const y of [b.y0,b.y1]) for(const h of [0,hmax]) include(x,y,h);
+    let sc=Math.max(maxX/(VW*0.47), maxY/(VH*0.46));
+    for(const [x,y] of fish){
+      const [sx,sy]=projXZ(x,y,.2);
+      if(right>240) sc=Math.max(sc,(sx-VW/2)/Math.max(64,right-pad-VW/2),(VW/2-sx)/Math.max(64,VW/2-pad));
+      if(bottom-top>180) sc=Math.max(sc,(sy-VH/2)/Math.max(64,bottom-gap-VH/2),(VH/2-sy)/Math.max(64,VH/2-top-gap));
+    }
+    if(!Number.isFinite(sc)||sc<=0) break;
+    d*=sc;
+    if(Math.abs(sc-1)<0.008) break;
   }
-  const w=Math.max(1,maxX-minX), h=Math.max(1,maxY-minY);
-  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-  let zoom=Math.min(VW*.94/w,VH*.9/h), dx=0, dy=0;
-  if(fishLeft<=fishRight){
-    // Allow space for the split icons, without shrinking normal views.
-    // Do not query layout while the user pans or the map repaints.
-    const {right,top,bottom}=mapArea || {right:VW,top:0,bottom:VH};
-    const pad=Math.min(76*fishIconScaleValue()+28,right*.18), gap=Math.min(76,(bottom-top)*.18);
-    if(right>240 && (VW/2+(fishLeft-cx)*zoom<pad || VW/2+(fishRight-cx)*zoom>right-pad)){
-      zoom=Math.min(zoom,(right-2*pad)/w);
-      dx=(right-VW)/2;
-    }
-    if(bottom-top>180 && (VH/2+(fishTop-cy)*zoom<top+gap || VH/2+(fishBottom-cy)*zoom>bottom-gap)){
-      zoom=Math.min(zoom,(bottom-top-2*gap)/h);
-      dy=(top+bottom-VH)/2;
-    }
-  }
-  return {zoom,panX:dx-cx*zoom,panY:dy-cy*zoom};
+  cam.dist=d;
+  cam.zoom=cameraFocalPx()/d;
+  return d;
 }
-function isPlanMode(){ return state.extent==="plan"; }
 function fitIsland(){
   if(!VW||!VH) return;
-  ensureCameraDistance();
   const ib=islandBox();
-  cam.tx=ib.cx; cam.tz=ib.cy;
-  const f=fitZoomForTerrain(true);
-  cam.zoom=f.zoom; cam.panX=f.panX; cam.panY=f.panY;
+  cam.tx=ib.cx; cam.tz=ib.cy; cam.panX=0; cam.panY=0;
+  fitDistanceForMap(true);
 }
 function fitFollow(){
   if(!VW||!VH) return;
   const p=state.data && state.data.player;
   if(!p || !p.grid_xy) return;
-  ensureCameraDistance();
-  cam.tx=p.grid_xy[0]; cam.tz=p.grid_xy[1];
-  const f=fitZoomForTerrain();
-  cam.zoom=Math.max(2.2, f.zoom*2.4); cam.panX=0; cam.panY=0;
+  cam.tx=p.grid_xy[0]; cam.tz=p.grid_xy[1]; cam.panX=0; cam.panY=0;
+  fitDistanceForMap();
+  cam.zoom=Math.max(2.2, cam.zoom*2.4); // optical zoom, camera stays at fitted distance
 }
+function isPlanMode(){ return state.extent==="plan"; }
+
 function fitForExtent(){
-  if(FOCUS){ ensureCameraDistance(); cam.tx=FOCUS.x; cam.tz=FOCUS.y; if(FOCUS.zoom) cam.zoom=FOCUS.zoom; cam.panX=0; cam.panY=0; return; }
+  if(FOCUS){ cam.tx=FOCUS.x; cam.tz=FOCUS.y; cam.panX=0; cam.panY=0; fitDistanceForMap(); if(FOCUS.zoom) cam.zoom=FOCUS.zoom; return; }
   if(isPlanMode()){ cam.yaw=0; cam.pitch=Math.PI/2; cam.ortho=true; fitIsland(); return; }
   fitIsland();
 }
@@ -2661,7 +2958,7 @@ function darkTerrainCss(css){
 }
 function drawTerrain(force=false){
   if(!VW||!VH) return;
-  const key=[VW,VH,cam.yaw.toFixed(5),cam.pitch.toFixed(5),cam.zoom.toFixed(4),cam.tx.toFixed(3),cam.tz.toFixed(3),cam.panX.toFixed(2),cam.panY.toFixed(2),(cam.dist||0).toFixed(1),cam.ortho?1:0].join("|");
+  const key=[VW,VH,cam.yaw.toFixed(5),cam.pitch.toFixed(5),cam.zoom.toFixed(4),cam.tx.toFixed(3),cam.tz.toFixed(3),cam.panX.toFixed(2),cam.panY.toFixed(2),cameraDistance().toFixed(1),cam.ortho?1:0].join("|");
   if(!force && key===terrainKey) return;
   terrainKey=key;
   const darkTerrain=isDarkTheme();
@@ -2670,25 +2967,30 @@ function drawTerrain(force=false){
   // boundary round-cap strokes below, not by a whole-layer blur.
   canvas.style.filter="none";
   ctx.setTransform(DPR,0,0,DPR,0,0);
+  // GPU terrain draws all land/cliff surfaces. Clear the 2D canvas so the
+  // terrain3d canvas underneath is visible, then draw only icon overlays.
+  if(terrainGL && terrainGL.ready){ ctx.clearRect(0,0,VW,VH); return; }
   const grad=ctx.createLinearGradient(0,0,0,VH);
   if(isDarkTheme()){ grad.addColorStop(0,"#0b2a34"); grad.addColorStop(1,PM_SEA_DARK); }
   else { grad.addColorStop(0,PM_BACKGROUND_TOP); grad.addColorStop(1,PM_BACKGROUND_BOTTOM); }
   ctx.fillStyle=grad; ctx.fillRect(0,0,VW,VH);
-  // GPU terrain (terrain3d) draws all land/cliff surfaces. The 2D canvas is
-  // only the ocean background, so panning/rotating does not re-rasterize 26k
-  // cells. If WebGL is unavailable, fall through to the original 2D renderer.
-  if(terrainGL && terrainGL.ready && !isPlanMode()) return;
+  // If WebGL is unavailable, fall through to the original 2D renderer.
   if(!terrainCells.length) return;
+  refreshRoadLookup();
   const c=Math.cos(cam.yaw), s=Math.sin(cam.yaw), sp=Math.sin(cam.pitch), cp=Math.cos(cam.pitch), zoom=cam.zoom;
   const ox=VW/2+cam.panX, oy=VH/2+cam.panY;
-  const dist=Math.max(1, cam.dist||340);
+  const dist=cameraDistance();
   const pj=(x,y,h)=>{
     const dx=x-cam.tx, dz=-(y-cam.tz); const xr=dx*c-dz*s, zr=dx*s+dz*c;
     if(cam.ortho) return [ox+xr*zoom, oy+(zr*sp-h*cp)*zoom, zr];
-    const depth=Math.max(dist-(zr*sp+h*cp), 1); const k=zoom*dist/depth;
+    const depth=Math.max(dist-zr*cp, 1); const k=zoom*dist/depth;
     return [ox+xr*k, oy+(zr*sp-h*cp)*k, zr];
   };
   const cells=terrainCells;
+  // Pattern phase is anchored to the integer cell grid, not the viewport.
+  // This keeps road textures attached to cells while panning in plan view.
+  const [pgrx0,pgry0]=state.meta.grid_region;
+  _roadPlanOrigin=pj(pgrx0-0.5,pgry0-0.5,0);
   const yawKey=cam.yaw.toFixed(6);
   if(terrainSortedYaw!==yawKey){
     for(const cell of cells){ cell._d=cell.x*s + (-cell.y)*c; }
@@ -2722,7 +3024,7 @@ function drawTerrain(force=false){
     // We do not have a reliable mapping from the TGrid overlay to surface
     // material, so no guessed pavement is drawn at all. Land is grass, crop
     // cells are soil, water/beach/tidal keep their own palette.
-    const topColor=dc(isSoil ? SOIL_TOP : cell.color);
+    const topColor=dc(isSoil ? SOIL_TOP : groundMaterialColor(cell, cell.color));
     const sideX=dc(isSoil ? shade(SOIL_TOP,0.78) : cell.sx);
     const sideZ=dc(isSoil ? shade(SOIL_TOP,0.64) : cell.sz);
     const m=pj(x,y,h*0.5); if(m[0]<-90||m[0]>VW+90||m[1]<-90||m[1]>VH+90) continue;
@@ -2749,7 +3051,14 @@ function drawTerrain(force=false){
     const mx=(p0[0]+p1[0]+p2[0]+p3[0])*.25, my=(p0[1]+p1[1]+p2[1]+p3[1])*.25;
     const grow=0.55;
     const ex=p=>{ const dx=p[0]-mx, dy=p[1]-my, L=Math.hypot(dx,dy)||1; return [p[0]+dx*grow/L, p[1]+dy*grow/L]; };
-    poly([ex(p0),ex(p1),ex(p2),ex(p3)], topColor);
+    if(!inPlazaFoot(cell.x,cell.y)){
+      const tile=(!isSoil && isRoadCell(cell) && cam.zoom>=8) ? roadTileCanvas(cell.material, roadMask(cell)) : null;
+      if(tile){
+        const x0=Math.min(p0[0],p3[0]), y0=Math.min(p0[1],p1[1]);
+        const x1=Math.max(p1[0],p2[0]), y1=Math.max(p2[1],p3[1]);
+        ctx.drawImage(tile,x0,y0,x1-x0,y1-y0);
+      } else poly([ex(p0),ex(p1),ex(p2),ex(p3)], topColor);
+    }
   }
 }
 
@@ -2764,10 +3073,22 @@ function _tgColor(css){
   if(!c){ c=new THREE.Color(css); _terrainGLCss.set(css,c); }
   return c;
 }
-function _tgQuad(pos,col,a,b,c,d,color){
+function _tgQuad(pos,col,a,b,c,d,color,uv){
   const k=_tgColor(color);
-  // two triangles, same winding-agnostic geometry (material is DoubleSide)
-  for(const p of [a,b,c,a,c,d]){ pos.push(p[0],p[1],p[2]); col.push(k.r,k.g,k.b); }
+  const uvs=uv || _tgWhiteUV || [0,0,0,0,0,0,0,0];
+  // two triangles, same winding-agnostic geometry (material is DoubleSide).
+  // UVs are stored as 4 corner pairs; the 6 emitted vertices reuse a/c.
+  const uvOrder=[0,1,2,0,2,3];
+  let i=0;
+  for(const p of [a,b,c,a,c,d]){
+    pos.push(p[0],p[1],p[2]); col.push(k.r,k.g,k.b);
+    const q=uvOrder[i];
+    if(_tgUV){
+      const uu=uvs[q*2], vv=uvs[q*2+1];
+      _tgUV.push(Number.isFinite(uu)?uu:0, Number.isFinite(vv)?vv:0);
+    }
+    i++;
+  }
 }
 function _tgPosQuad(pos,a,b,c,d){
   for(const p of [a,b,c,a,c,d]) pos.push(p[0],p[1],p[2]);
@@ -2785,20 +3106,75 @@ function _tgWall(pos,col,topA,topB,botA,botB,soilColor,grassColor,fracTop){
 // levels; down to y=0 uses the grass base, and below 0 (shore) uses the base
 // colour too. The terrain uses the same layered top/side construction
 // screenshots (dark green bands, lighter tops).
-function _tgLandSide(pos,col,xa,za,xb,zb,botH,topH,baseColor){
+function _tgLandSide(pos,col,xa,za,xb,zb,botH,topH,baseColor,soilColor=null){
+  const base=soilColor ? shade(soilColor,0.70) : baseColor;
   if(botH<0){
     const y1=Math.min(topH,0);
-    if(y1>botH+1e-6) _tgQuad(pos,col,[xa,y1,za],[xb,y1,zb],[xb,botH,zb],[xa,botH,za],baseColor);
+    if(y1>botH+1e-6) _tgQuad(pos,col,[xa,y1,za],[xb,y1,zb],[xb,botH,zb],[xa,botH,za],base);
   }
   const lv=Math.max(0,Math.min(9,Math.round(topH/unitH)));
   for(let k=1;k<=lv;k++){
     const y0=Math.max(botH,(k-1)*unitH), y1=Math.min(topH,k*unitH);
-    if(y1>y0+1e-6) _tgQuad(pos,col,[xa,y1,za],[xb,y1,zb],[xb,y0,zb],[xa,y0,za],PM_ELEVATION[Math.min(k,PM_ELEVATION.length-1)]);
+    if(y1>y0+1e-6) _tgQuad(pos,col,[xa,y1,za],[xb,y1,zb],[xb,y0,zb],[xa,y0,za],soilColor ? shade(soilColor,0.78) : PM_ELEVATION[Math.min(k,PM_ELEVATION.length-1)]);
   }
+}
+function buildRoadAtlas(){
+  if(!roadReady) return null;
+  refreshRoadLookup();
+  const ids=Object.keys(ROAD_PALETTE);
+  const keys=[], seen=new Set();
+  for(const cell of terrainCells){
+    if(!cell || !isRoadCell(cell)) continue;
+    if(cell.t!==0 && cell.t!==3) continue;
+    if(!(cell.t===0 || cell.t===5)) continue;
+    if(inPlazaFoot(cell.x,cell.y) || soilCells.has(cell.x+","+cell.y)) continue;
+    const id=String(cell.material), mask=ROAD_PALETTE[id].edge ? roadMask(cell) : 0;
+    const key=id+"|"+mask;
+    if(!seen.has(key)){ seen.add(key); keys.push(key); }
+  }
+  const TILE=40, PAD=2, CELL=TILE+PAD*2;
+  const n=1+keys.length;
+  const cols=Math.ceil(Math.sqrt(n)), rows=Math.ceil(n/cols);
+  const cv=document.createElement("canvas"); cv.width=cols*CELL; cv.height=rows*CELL;
+  const g=cv.getContext("2d");
+  g.fillStyle="#ffffff"; g.fillRect(0,0,cv.width,cv.height);
+  // white tile (index 0) is sampled by all non-road geometry and terrain sides.
+  const white=[PAD/cv.width, PAD/cv.height, (PAD+TILE)/cv.width, (PAD+TILE)/cv.height];
+  const uvs=new Map();
+  for(let i=0;i<keys.length;i++){
+    const key=keys[i], sep=key.indexOf("|"), id=key.slice(0,sep), mask=parseInt(key.slice(sep+1),10)||0;
+    const tile=roadTileCanvas(id,mask); if(!tile) continue;
+    const col=(i+1)%cols, row=((i+1)/cols)|0;
+    const tx=col*CELL, ty=row*CELL;
+    g.drawImage(tile, col*CELL+PAD, row*CELL+PAD, TILE, TILE);
+    // Bleed the tile edges into the atlas padding so linear filtering at
+    // shared cell edges samples the same tile, not the white background.
+    g.drawImage(tile, 0,0,1,TILE, tx, ty+PAD, PAD, TILE);
+    g.drawImage(tile, TILE-1,0,1,TILE, tx+PAD+TILE, ty+PAD, PAD, TILE);
+    g.drawImage(tile, 0,0,TILE,1, tx+PAD, ty, TILE, PAD);
+    g.drawImage(tile, 0,TILE-1,TILE,1, tx+PAD, ty+PAD+TILE, TILE, PAD);
+    g.drawImage(tile, 0,0,1,1, tx, ty, PAD, PAD);
+    g.drawImage(tile, TILE-1,0,1,1, tx+PAD+TILE, ty, PAD, PAD);
+    g.drawImage(tile, 0,TILE-1,1,1, tx, ty+PAD+TILE, PAD, PAD);
+    g.drawImage(tile, TILE-1,TILE-1,1,1, tx+PAD+TILE, ty+PAD+TILE, PAD, PAD);
+    uvs.set(key,[(col*CELL+PAD)/cv.width,(row*CELL+PAD+TILE)/cv.height,(col*CELL+PAD+TILE)/cv.width,(row*CELL+PAD+TILE)/cv.height,(col*CELL+PAD+TILE)/cv.width,(row*CELL+PAD)/cv.height,(col*CELL+PAD)/cv.width,(row*CELL+PAD)/cv.height]);
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  tex.flipY=false; tex.colorSpace=THREE.SRGBColorSpace;
+  tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+  tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.LinearFilter;
+  tex.needsUpdate=true;
+  return {texture:tex,uvs,whiteUV:white};
 }
 function buildTerrainGL(){
   if(!terrainGL) return;
-  const landPos=[],landCol=[],waterPos=[],waterCol=[],linePos=[];
+  const landPos=[],landCol=[],landUV=[],waterPos=[],waterCol=[],waterUV=[],linePos=[];
+  _tgRoadAtlas=buildRoadAtlas();
+  _tgWhiteUV=_tgRoadAtlas ? _tgRoadAtlas.whiteUV : null;
+  if(terrainGL.atlasTex && terrainGL.atlasTex!==(_tgRoadAtlas && _tgRoadAtlas.texture)){ try{terrainGL.atlasTex.dispose();}catch(_){} }
+  terrainGL.atlasTex=_tgRoadAtlas ? _tgRoadAtlas.texture : null;
+  terrainGL.petitMaterial.map=terrainGL.atlasTex;
+  terrainGL.petitMaterial.needsUpdate=true;
   const seaH=-RIVER_DROP*unitH;
   const [gx0,gy0,gw,gh]=state.meta.grid_region;
   const cx=gx0+gw/2, cz=-(gy0+gh/2), maxH=state.maxHeight*unitH;
@@ -2816,9 +3192,23 @@ function buildTerrainGL(){
     const t=cell.t, lv=cell.lv;
     const water=(t===1||t===4);
     const land=(t===0||t===5);
+    const isSoil=land && soilCells.has(x+","+y);
+    _tgUV=water?waterUV:landUV;
     const pos=water?waterPos:landPos, col=water?waterCol:landCol;
-    const topColor=water?(t===4?PM_SHALLOW:PM_WATER):(t===3?PM_BEACH:(land?PM_ELEVATION[Math.min(lv,PM_ELEVATION.length-1)]:(cell.color||PM_ELEVATION[0])));
-    _tgQuad(pos,col,[x-.5,h,-(y-.5)],[x+.5,h,-(y-.5)],[x+.5,h,-(y+.5)],[x-.5,h,-(y+.5)],topColor);
+    const baseTopColor=isSoil ? SOIL_TOP : (water?(t===4?PM_SHALLOW:PM_WATER):(t===3?PM_BEACH:(land?PM_ELEVATION[Math.min(lv,PM_ELEVATION.length-1)]:(cell.color||PM_ELEVATION[0]))));
+    // Crops and soil pits always keep the dark soil material, even if the
+    // underlying ground material layer says road/asphalt.
+    const topColor=isSoil ? SOIL_TOP : groundMaterialColor(cell, baseTopColor);
+    // Replace the terrain top colour with the road atlas UV. The plaza slab
+    // still owns its footprint; the road texture is part of the one terrain
+    // mesh instead of a separate overlay mesh.
+    let roadUV=null;
+    if(land && !isSoil && _tgRoadAtlas && isRoadCell(cell) && !inPlazaFoot(x,y)){
+      const id=String(cell.material), mask=ROAD_PALETTE[id].edge ? roadMask(cell) : 0;
+      roadUV=_tgRoadAtlas.uvs.get(id+"|"+mask) || null;
+      if(roadUV) _tgQuad(pos,col,[x-.5,h,-(y-.5)],[x+.5,h,-(y-.5)],[x+.5,h,-(y+.5)],[x-.5,h,-(y+.5)],"#ffffff",roadUV);
+    }
+    if(!roadUV && !inPlazaFoot(x,y)) _tgQuad(pos,col,[x-.5,h,-(y-.5)],[x+.5,h,-(y-.5)],[x+.5,h,-(y+.5)],[x-.5,h,-(y+.5)],topColor);
     const sides=[
       {dx:-1,dy:0, topA:[x-.5,h,-(y-.5)], topB:[x-.5,h,-(y+.5)]},
       {dx:1,dy:0,  topA:[x+.5,h,-(y-.5)], topB:[x+.5,h,-(y+.5)]},
@@ -2829,7 +3219,7 @@ function buildTerrainGL(){
       const nh=pmH(x+sd.dx,y+sd.dy);
       if(!(h>nh+1e-6)) continue;
       if(land){
-        _tgLandSide(pos,col,sd.topA[0],sd.topA[2],sd.topB[0],sd.topB[2],nh,h,PM_ELEVATION[0]);
+        _tgLandSide(pos,col,sd.topA[0],sd.topA[2],sd.topB[0],sd.topB[2],nh,h,PM_ELEVATION[0],isSoil?SOIL_TOP:null);
       } else if(water){
         _tgQuad(pos,col,sd.topA,sd.topB,[sd.topB[0],nh,sd.topB[2]],[sd.topA[0],nh,sd.topA[2]],topColor);
         // White waterfall streaks when the water drops to a lower water/tidal
@@ -2848,19 +3238,20 @@ function buildTerrainGL(){
     const old=terrainGL[key];
     if(old){ terrainGL.scene.remove(old); old.geometry.dispose(); terrainGL[key]=null; }
   }
-  const make=(positions,colors,material,order,shadow)=>{
+  const make=(positions,colors,uvs,material,order,shadow)=>{
     if(!positions.length) return null;
     const geo=new THREE.BufferGeometry();
     geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
     geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+    if(uvs && uvs.length) geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
     geo.computeVertexNormals();
     const mesh=new THREE.Mesh(geo,material);
     mesh.frustumCulled=false; mesh.renderOrder=order;
     mesh.castShadow=!!shadow; mesh.receiveShadow=true;
     terrainGL.scene.add(mesh); return mesh;
   };
-  terrainGL.mesh=make(landPos,landCol,terrainGL.petitMaterial,-10,true);
-  terrainGL.waterMesh=make(waterPos,waterCol,terrainGL.petitWaterMaterial,1,false);
+  terrainGL.mesh=make(landPos,landCol,landUV,terrainGL.petitMaterial,-10,true);
+  terrainGL.waterMesh=make(waterPos,waterCol,waterUV,terrainGL.petitWaterMaterial,1,false);
   const half=Math.max(1200,Math.max(gw,gh)*7);
   const sg=new THREE.BufferGeometry();
   sg.setAttribute("position",new THREE.Float32BufferAttribute([
@@ -2892,7 +3283,7 @@ function buildTerrainGL(){
 }
 function renderTerrainGL(){
   if(!terrainGL || !terrainGL.ready || !terrainCells.length) return false;
-  const key=String(state.terrainId||"")+"|"+terrainCells.length+"|"+soilKey+"|"+unitH+"|"+(state.maxHeight||0)+"|"+(plazaFoot?Math.round(plazaFoot.x0)+","+Math.round(plazaFoot.y0):"");
+  const key=String(state.terrainId||"")+"|"+terrainCells.length+"|"+soilKey+"|"+unitH+"|"+(state.maxHeight||0)+"|"+(plazaFoot?Math.round(plazaFoot.x0)+","+Math.round(plazaFoot.y0):"")+"|road"+roadVersion;
   if(terrainGL.key!==key){ terrainGL.key=key; buildTerrainGL(); }
   const sizeKey=VW+"|"+VH+"|"+DPR;
   if(terrainGL.sizeKey!==sizeKey){
@@ -2934,8 +3325,9 @@ function initTerrainGL(){
     sun.shadow.bias=-4e-4;
     sun.shadow.normalBias=.03;
     scene.add(hemi,sun,sun.target);
-    terrainGL={renderer,scene,camera,petitMaterial,petitWaterMaterial,seaMaterial,lineMaterial,hemi,sun,mesh:null,waterMesh:null,seaMesh:null,lines:null,key:"",sizeKey:"",ready:true};
-  applyThemeLighting();
+    terrainGL={renderer,scene,camera,petitMaterial,petitWaterMaterial,seaMaterial,lineMaterial,hemi,sun,mesh:null,waterMesh:null,seaMesh:null,lines:null,atlasTex:null,key:"",sizeKey:"",ready:true};
+    watchRenderer(terrainGL,true);
+    applyThemeLighting();
   }catch(e){
     c.style.display="none";
     terrainGL=null;
@@ -3064,7 +3456,7 @@ function addModelBox(faces, cx, cy, z0, w, d, h, color, originX, originY){
     for(const [x,y,z] of verts){
       const pr=projXZ(x,y,z);
       pts.push([+(pr[0]-originX).toFixed(2), +(pr[1]-originY).toFixed(2)]);
-      depth += cam.ortho ? Math.max(1,dist-(pr[2]*sp+z*cp)) : dist / Math.max(pr[3], 1e-6);
+      depth += cam.ortho ? Math.max(1,dist-pr[2]*cp) : dist / Math.max(pr[3], 1e-6);
     }
     faces.push({points:pts, fill, depth:depth/verts.length});
   };
@@ -3092,7 +3484,7 @@ function addRockChunk(faces, cx, cy, baseH, r, h, color, originX, originY, seed=
     for(const [x,y,z] of verts){
       const pr=projXZ(x,y,z);
       pts.push([+(pr[0]-originX).toFixed(2), +(pr[1]-originY).toFixed(2)]);
-      depth += cam.ortho ? Math.max(1,dist-(pr[2]*sp+z*cp)) : dist / Math.max(pr[3], 1e-6);
+      depth += cam.ortho ? Math.max(1,dist-pr[2]*cp) : dist / Math.max(pr[3], 1e-6);
     }
     faces.push({points:pts, fill, depth:depth/verts.length});
   };
@@ -3317,6 +3709,7 @@ function fallbackIconFor(kind, color){
   img.onerror=()=>{ img._ready=3; scheduleIconRedraw(); };
   img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
   fallbackIconCache.set(key,img);
+  trimMapCache(fallbackIconCache, FALLBACK_ICON_CACHE_LIMIT);
   return null;
 }
 
@@ -3329,7 +3722,7 @@ function modelShadowWidth(kind){
 function isModelOnly(e){
   // Dock and central-plaza pieces are scenery only: no hit box, no hover
   // tooltip, and no selection.
-  return !!e && ["80005","80046","80047"].includes(String(e.config_id??""));
+  return !!e && ["80005","80046","80047","80051"].includes(String(e.config_id??""));
 }
 function addHit(guid, x0, y0, x1, y1, order, shape){
   state.hits.push({guid, x0, y0, x1, y1, order, shape});
@@ -3354,6 +3747,7 @@ function iconAlphaHit(img,x,y,rx,ry,w,h){
       m={n:N,a};
     }catch(e){ m={n:0,a:null}; }
     iconAlphaCache.set(img,m);
+    trimMapCache(iconAlphaCache, ICON_ALPHA_CACHE_LIMIT);
   }
   if(!m.a) return true;
   const u=Math.floor((x-rx)/w*m.n), v=Math.floor((y-ry)/h*m.n);
@@ -3456,9 +3850,10 @@ function bioUncollected(e){
   let cfg=String(e.config_id??"");
   if(k==="fish"){
     const fi=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-    if(!fi || !fi.fish_config) return false;
-    cfg=String(fi.fish_config);
-  } else if(k!=="insect" && k!=="beach"){
+    // Direct fish (for example fish without a shadow group) have no fishInfo;
+    // keep their entity config_id instead of treating them as "collected".
+    if(fi && fi.fish_config) cfg=String(fi.fish_config);
+  } else if(k!=="insect" && k!=="beach" && k!=="creature"){
     return false;
   }
   return !(Number(m[cfg]) > 0);
@@ -3472,14 +3867,14 @@ function bioStarUncollected(e){
   if(e.virtual) return false;
   if(bioIsRainbow(e)) return false;
   const k=kindOf(e);
-  if(k!=="fish" && k!=="insect" && k!=="beach") return false;
+  if(k!=="fish" && k!=="insect" && k!=="beach" && k!=="creature") return false;
   const m=state.starMap||{};
   if(!Object.keys(m).length) return false;
   let cfg=String(e.config_id??"");
   if(k==="fish"){
     const fi=state.fishInfoByGuid && state.fishInfoByGuid.get(e.guid);
-    if(!fi || !fi.fish_config) return false;
-    cfg=String(fi.fish_config);
+    // Direct fish have no fishInfo; fall back to their entity config_id.
+    if(fi && fi.fish_config) cfg=String(fi.fish_config);
   }
   const maxStars=Number(m[cfg])||0;
   if(maxStars<=0 || maxStars>=3) return false;
@@ -3524,6 +3919,24 @@ function bioIsRainbow(e){
   return false;
 }
 function bioVisualQuality(e){ return bioIsRainbow(e) ? "rainbow" : bioQuality(e); }
+// Small-account mode: hide selected outline layers without changing the
+// codex/filter state or the star pips.
+function bioOutlineState(e){
+  const base=bioVisualQuality(e);
+  const rainbow=base==="rainbow";
+  const showUnc=!!bioUncollected(e) && !state.altHideUncollected;
+  let quality="";
+  if(rainbow && !state.altHideRainbow) quality="rainbow";
+  else if(!state.altHideQuality) quality=rainbow ? bioQuality(e) : base;
+  return {quality, uncollected:showUnc, outline:showUnc || !!quality};
+}
+function fishOutlineMode(finfo, unc){
+  const rainbow=fishIsRainbow(finfo);
+  if(rainbow && !state.altHideRainbow) return "rainbow";
+  if(unc && !state.altHideUncollected) return "uncollected";
+  if(state.altHideQuality) return "";
+  return fishQuality(finfo);
+}
 function bioStarLabel(e){
   if(bioIsRainbow(e)) return "炫彩";
   const n=starCount(e);
@@ -3604,12 +4017,21 @@ function clearRenderCaches(){
   bioSpriteCache.clear();
   iconAlphaCache.clear();
   fallbackIconCache.clear();
+  fishOutlineCache.clear();
 }
-function bioSpriteFor(img, href, quality, uncollected=false){
-  const key=href+"|"+quality+"|"+(uncollected?1:0);
+function bioSpriteFor(img, href, quality, uncollected=false, outline=true){
+  const key=href+"|"+quality+"|"+(uncollected?1:0)+"|"+(outline?1:0);
   const hit=bioSpriteCache.get(key); if(hit) return hit;
   const w=img.naturalWidth||img.width||1, h=img.naturalHeight||img.height||1;
   const base=Math.max(w,h);
+  if(!outline){
+    const c0=document.createElement("canvas");
+    c0.width=w+BIO_SPRITE_PAD*2; c0.height=h+BIO_SPRITE_PAD*2;
+    c0.getContext("2d").drawImage(img,BIO_SPRITE_PAD,BIO_SPRITE_PAD,w,h);
+    bioSpriteCache.set(key,c0);
+    trimMapCache(bioSpriteCache, BIO_SPRITE_CACHE_LIMIT);
+    return c0;
+  }
   const edge=uncollected?"#ff4a2c":(quality?bioGlowColor(quality):"#fff0b8");
   // Scale the rim/glow with the icon's native size so it stays visible when
   // the map shrinks a 200px icon down to 20-40px. Gold needs a bright pale
@@ -3650,6 +4072,7 @@ function bioSpriteFor(img, href, quality, uncollected=false){
     }
     rg.drawImage(img,rix,riy,w,h);
     bioSpriteCache.set(key,rc);
+    trimMapCache(bioSpriteCache, BIO_SPRITE_CACHE_LIMIT);
     return rc;
   }
   // Alpha-only silhouettes, tinted for the outline/glow.
@@ -3675,6 +4098,7 @@ function bioSpriteFor(img, href, quality, uncollected=false){
   for(const [dx,dy] of offsets(rim)) g.drawImage(s,ix+dx,iy+dy);
   g.drawImage(img,ix,iy,w,h);
   bioSpriteCache.set(key,c);
+  trimMapCache(bioSpriteCache, BIO_SPRITE_CACHE_LIMIT);
   return c;
 }
 function bioIconScaleValue(){
@@ -3698,7 +4122,8 @@ function drawIconItem(it, order){
   const img=realImg || fallbackIconFor(iconKindFor(e,kind),color);
   let iconH=size;
   // Fish (shadows/actual) are intentionally not processed yet.
-  const quality=(bio && kind!=="fish")?bioVisualQuality(e):"";
+  const outline=bio && kind!=="fish" ? bioOutlineState(e) : null;
+  const quality=outline?outline.quality:"";
   const href=bio?iconHrefFor(e):"";
   let hitShape=null;
   if(img){
@@ -3711,7 +4136,7 @@ function drawIconItem(it, order){
       // Transparent icon + quality glow/outline; no solid background.
       // Only cache a really-loaded bitmap; caching the pre-load fallback would
       // permanently bake a blank silhouette.
-      const sp=bioSpriteFor(realImg,href,quality,bioUncollected(e));
+      const sp=bioSpriteFor(realImg,href,quality,outline?outline.uncollected:false,outline?outline.outline:true);
       const p=BIO_SPRITE_PAD*k;
       ectx.drawImage(sp,x-dw/2-p,y-dh/2-p,dw+p*2,dh+p*2);
     } else {
@@ -3804,6 +4229,7 @@ function fishOutlineFor(img,color){
   g.globalCompositeOperation="source-in";
   g.fillStyle=color; g.fillRect(0,0,w,h);
   fishOutlineCache.set(key,c);
+  trimMapCache(fishOutlineCache, FISH_OUTLINE_CACHE_LIMIT);
   return c;
 }
 function fishDisplayName(fg){
@@ -3877,15 +4303,14 @@ function drawFishGroup(it,order){
   const {fishInfo:finfo,img,w,h,star,sr,s,x,y}=it;
   addHit(it.e.guid,x-it.half,y-it.up,x+it.half,y+it.down,order,null);
   if(img){
-    const q=fishIsRainbow(finfo) ? "rainbow" : fishQuality(finfo);
-    const unc=bioUncollected(it.e);
+    const outline=fishOutlineMode(finfo,bioUncollected(it.e));
     ectx.beginPath(); ectx.ellipse(x,y+h*.36,w*.42,h*.13,0,0,Math.PI*2);
     ectx.fillStyle="rgba(6,28,40,.20)"; ectx.fill();
     // Fish-silhouette quality outline (not a rectangular box).
-    const qc=bioGlowColor(q);
-    const d=Math.max(2.0,h*(q==="white"?0.035:0.065));
+    const qc=outline ? bioGlowColor(outline) : "";
+    const d=Math.max(2.0,h*(outline==="white"?0.035:0.065));
     const offs=[[-d,0],[d,0],[0,-d],[0,d],[-d,-d],[d,-d],[-d,d],[d,d]];
-    if(q==="rainbow"){
+    if(outline==="rainbow"){
       const cols=["#ff3d8d","#ff9a3d","#ffe45c","#4fe3ff","#7f63ff","#55f29b"];
       [1.0,1.9].forEach((mul,ring)=>{
         offs.forEach(([ox,oy],i)=>{
@@ -3893,12 +4318,12 @@ function drawFishGroup(it,order){
           ectx.drawImage(sil,x-w/2+ox*mul,y-h/2+oy*mul,w,h);
         });
       });
-    } else if(unc){
+    } else if(outline==="uncollected"){
       // Uncollected warning overrides quality, but not rainbow.
       const sil=fishOutlineFor(img,"#ff4a2c");
       for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox,y-h/2+oy,w,h);
       for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox*1.85,y-h/2+oy*1.85,w,h);
-    } else {
+    } else if(outline){
       const sil=fishOutlineFor(img,qc);
       for(const [ox,oy] of offs) ectx.drawImage(sil,x-w/2+ox,y-h/2+oy,w,h);
     }
@@ -3906,7 +4331,7 @@ function drawFishGroup(it,order){
     if(star) drawStarArc(ectx,x,y,sr,star,h/2+sr*1.35);
     return;
   }
-  const cls=it.fishClass, quality=it.e.quality||"";
+  const cls=it.fishClass, quality=state.altHideQuality ? "" : (it.e.quality||"");
   const bulk=cls==="big"?1.15:(cls==="small"?0.94:1.0);
   if(cls==="small"){
     const n=Math.max(5,Math.min(6,it.fishCount||5));
@@ -4034,8 +4459,9 @@ function renderMap(){
   const svg=mapSvg, d=state.data||{}, p=d.player||{};
   if(state.plazaData!==d){
     state.plazaData=d;
-    const pe=(d.entities||[]).find(e=>isPlazaEntity(e)&&e.grid_xy&&e.grid_xy[0]!=null);
-    plazaFoot=pe?{x0:pe.grid_xy[0]-10.15,x1:pe.grid_xy[0]+10.15,y0:pe.grid_xy[1]-13.7,y1:pe.grid_xy[1]+13.7}:null;
+    const pes=(d.entities||[]).filter(e=>isPlazaEntity(e)&&e.grid_xy&&e.grid_xy[0]!=null);
+    plazaFeet=pes.map(e=>({x0:e.grid_xy[0]-10.15,x1:e.grid_xy[0]+10.15,y0:e.grid_xy[1]-13.7,y1:e.grid_xy[1]+13.7}));
+    plazaFoot=plazaFeet[0]||null;
   }
   svg.replaceChildren();
   // Layer order: terrain -> 2D fallback models -> WebGL 3D models -> icons.
@@ -4118,10 +4544,11 @@ function renderMap(){
     const nudge=RENDER_OFFSETS[String(e.config_id??"")];
     if(nudge){ gx+=nudge[0]; gy+=nudge[1]; }
     let baseH=heightAtLevel(Math.round(gx), Math.round(gy))*unitH;
-    // The 20x27 plaza model is a large flat slab; lift it slightly so its top
-    // can never be level with the terrain/road under it (the 80046 anchor is
-    // otherwise exactly on the terrain top).
-    if(isPlazaEntity(e)) baseH=plazaTopHeight(gx,gy)+0.25;
+    // Seat the plaza's underside directly on the terrain top. The plaza model
+    // owns its surface and the terrain top/depth under its footprint is
+    // already omitted, so no lift is needed (the previous +0.25 made the slab
+    // visibly float above the ground).
+    if(isPlazaEntity(e)) baseH=plazaTopHeight(gx,gy);
     // The station dock is a static/orphaned instance in this snapshot and does
     // not hit the config-80005 branch. Anchor its deck to the water plane
     // directly so the model never hovers above the sea.
@@ -4149,7 +4576,15 @@ function renderMap(){
     const modelHeight=(models3D && models3D.data && models3D.data[modelKey] && models3D.data[modelKey].h) || (siteSpriteManifest[modelKey] && siteSpriteManifest[modelKey].height) || 1;
     const h=baseH + (isModel?0:0.2);
     const pr=projXZ(gx, gy, h);
-    if(pr[0]<-80||pr[0]>VW+80||pr[1]<-80||pr[1]>VH+80) continue;
+    // A 3D model is larger than its anchor cell. Culling it when the anchor is
+    // slightly off-screen made entire plazas/buildings vanish when the center
+    // of the model left the view (and made edge models disappear in plan mode).
+    // Submit all 3D instances to the GPU; only the 2D icon/label item is culled.
+    if(is3d) model3dInstances.push({key:modelKey,gx,gy,baseH,yaw:modelYaw(e),tint:modelTint(e)});
+    // 2D site-model sprites (fallback when the 3D asset is not loaded) are
+    // larger than their anchor too. Keep them even when the anchor is off-screen;
+    // the canvas clips the sprite. Only small icon entities are view-culled.
+    if(pr[0]<-240||pr[0]>VW+240||pr[1]<-240||pr[1]>VH+240) continue;
     // Creature markers are overlay information, not world geometry. Never
     // hide fish/insect/beach/shell/creature icons behind a terrain column;
     // this CPU line-of-sight test changed with view angle and made creatures
@@ -4157,7 +4592,6 @@ function renderMap(){
     if(!is3d && kind!=="player" && kind!=="otherplayer" && kind!=="npc" &&
        !BIO_KINDS.has(kind) && terrainOccluded(gx,gy,baseH)) continue;
     items.push({e,kind,gx,gy,x:pr[0],y:pr[1],d:pr[2],persp:pr[3],baseH,isModel,sprite,is3d,modelKey,modelHeight});
-    if(is3d) model3dInstances.push({key:modelKey,gx,gy,baseH,yaw:modelYaw(e),tint:modelTint(e)});
   }
   layoutFish(fishMarkers);
   // Draw all 2D models (trees, flowers, buildings, furniture) first, then
@@ -4231,7 +4665,7 @@ function renderMap(){
 
   for(const t of labels) svg.append(t);
   updateCompass();
-  if(!isPlanMode()) renderTerrainGL();
+  renderTerrainGL();
   renderModels3D(model3dInstances);
 
   // Keep the tooltip honest after scene updates: verify the browser's actual
@@ -4374,6 +4808,7 @@ function renderBioControls(){
   const typeHost=$("bioTypes"), starHost=$("bioStars"), qHost=$("bioQualities"), uncHost=$("bioUncollected"), hintEl=$("bioHint");
   if(!typeHost||!starHost||!qHost||!uncHost) return;
   const counts=bioCounts(), locked=!!state.bioUncollectedOnly || !!state.bioStarUncollectedOnly;
+  const altHost=$("bioAltMode");
   const addChip=(host,label,active,disabled,onclick,count)=>{
     const b=document.createElement("button"); b.type="button"; b.className="bio-chip "+(active?"active":"off");
     b.disabled=!!disabled; b.textContent=label;
@@ -4416,6 +4851,21 @@ function renderBioControls(){
     if(state.bioStarUncollectedOnly) state.bioUncollectedOnly=false;
     renderBioControls(); renderMap();
   },counts.starUncollected||0);
+  if(altHost){
+    altHost.replaceChildren();
+    const altDefs=[
+      ["altHideQuality","不显示品质描边"],
+      ["altHideRainbow","不显示炫彩描边"],
+      ["altHideUncollected","不显示未解锁描边"]
+    ];
+    for(const [key,label] of altDefs){
+      addChip(altHost,label,!!state[key],false,()=>{
+        state[key]=!state[key];
+        saveAltMode();
+        renderBioControls(); if(state.data) renderMap();
+      });
+    }
+  }
   let hint="";
   if(state.bioUncollectedOnly){
     hint="只看未解锁：只显示图鉴未解锁的生物；类型/星级/品质筛选暂时忽略，其他图例类别不受影响。";
@@ -4426,12 +4876,16 @@ function renderBioControls(){
     if(!state.bioStars.size) hint+=(hint?" ":"")+"未选择星级。";
     if(!state.bioQualities.size) hint+=(hint?" ":"")+"未选择品质。";
   }
+  const altOn=[state.altHideQuality&&"品质",state.altHideRainbow&&"炫彩",state.altHideUncollected&&"未解锁"].filter(Boolean);
+  if(altOn.length) hint="描边：已隐藏"+altOn.join("、")+"描边。"+(hint?(" "+hint):"");
   if(hintEl) hintEl.textContent=hint;
 }
 function resetBioFilters(){
   state.noticeFish=null;
   state.bioTypes=new Set(["insect","fish","coast"]);
   state.bioStars=new Set(["1","2","3","rainbow"]); state.bioQualities=new Set(["white","purple","gold"]); state.bioUncollectedOnly=false; state.bioStarUncollectedOnly=false;
+  state.altHideQuality=false; state.altHideRainbow=false; state.altHideUncollected=false;
+  saveAltMode();
   renderBioControls(); if(state.data){ renderMap(); renderNotices(); }
 }
 $("bioReset").addEventListener("click", resetBioFilters);
@@ -4921,7 +5375,7 @@ function applyExtent(){
   if(plan){
     cam.yaw=0; cam.pitch=Math.PI/2; cam.ortho=true;
     if(ot){ ot.checked=true; ot.disabled=true; }
-    if(t3) t3.style.display="none";
+    if(t3) t3.style.display="block";
     if(m3) m3.style.display="block";
   } else {
     if(ot){ ot.disabled=false; ot.checked=false; }
@@ -4968,8 +5422,7 @@ stage.addEventListener("pointerdown", ev=>{
     else if(ev.button===2 || ev.shiftKey) mode="pan";
   }
   if(!mode) return;
-  drag={mode, x:ev.clientX, y:ev.clientY, id:ev.pointerId, button:ev.button, moved:false,
-        pivot: mode==="rotate" ? viewCenterPivot() : null};
+  drag={mode, x:ev.clientX, y:ev.clientY, id:ev.pointerId, button:ev.button, moved:false};
   try{ stage.setPointerCapture(ev.pointerId); }catch(e){}
   ev.preventDefault(); hideTip();
 });
@@ -4981,9 +5434,8 @@ stage.addEventListener("pointermove", ev=>{
   if(drag.mode==="rotate" && !isPlanMode()){
     if(!viewLock) cam.yaw -= dx*0.008;
     cam.pitch = clamp(cam.pitch + dy*0.004, 28*DEG, 82*DEG);
-    keepViewCenterPivot(drag.pivot);
   } else {
-    cam.panX += dx; cam.panY += dy;
+    panTargetByScreen(dx,dy);
   }
   scheduleRedraw();
 });
@@ -5047,7 +5499,7 @@ function navTick(now){
   if(navHeld.has("s")) dy-=pan;
   if(navHeld.has("a")) dx+=pan;
   if(navHeld.has("d")) dx-=pan;
-  if(dx || dy){ cam.panX+=dx; cam.panY+=dy; changed=true; }
+  if(dx || dy){ panTargetByScreen(dx,dy); changed=true; }
   let zoom=1;
   if(navHeld.has("z")) zoom*=Math.exp(1.6*dt);
   if(navHeld.has("x")) zoom/=Math.exp(1.6*dt);
@@ -5207,13 +5659,14 @@ const themeTimer=setInterval(syncThemeFromServer,1500);
 const params=new URLSearchParams(location.search);
 if(params.has("yaw")) cam.yaw=Number(params.get("yaw"))*DEG;
 if(params.has("pitch")) cam.pitch=clamp(Number(params.get("pitch"))*DEG,28*DEG,82*DEG);
+
 if(params.get("ortho")==="1"){ cam.ortho=true; if($("orthoToggle")) $("orthoToggle").checked=true; }
 if(params.get("extent")==="plan"){
   state.extent="plan";
   cam.yaw=0; cam.pitch=Math.PI/2; cam.ortho=true;
   $("extentSelect").value="plan";
   const ot=$("orthoToggle"); if(ot){ ot.checked=true; ot.disabled=true; }
-  const t3=$("terrain3d"), m3=$("models3d"); if(t3) t3.style.display="none"; if(m3) m3.style.display="block";
+  const t3=$("terrain3d"), m3=$("models3d"); if(t3) t3.style.display="block"; if(m3) m3.style.display="block";
 }
 
 function selftest(){
@@ -5409,6 +5862,7 @@ initQuality();
 initSiteSprites();
 initModels3D();
 initTerrainGL();
+initRoadTextures();
 renderBioControls();
 // Watchdog for stale tooltips: some window-focus / overlay / synthetic-pointer
 // transitions skip the normal leave events. While a bubble is visible, verify

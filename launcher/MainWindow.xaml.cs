@@ -106,7 +106,7 @@ namespace ResourceMapLauncher
             "runtime\\python.exe", "runtime\\python314.dll", "runtime\\DLLs\\_ctypes.pyd",
             "runtime\\Lib\\encodings\\__init__.py", "runtime\\Lib\\site-packages\\numpy\\__init__.py",
             "runtime\\Lib\\site-packages\\PIL\\__init__.py", "map-assets\\vendor\\three.min.js",
-            "map-assets\\models-3d.json", "icons\\manifest.json", "state\\terrain_names.json",
+            "map-assets\\models-3d.json", "map-assets\\road-palette.js", "icons\\manifest.json", "state\\terrain_names.json",
             "state\\quality_by_config.json", "state\\quality_by_name.json",
             "state\\codex_catalog.json", "state\\recipe_catalog.json"
         };

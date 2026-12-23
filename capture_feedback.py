@@ -1,7 +1,7 @@
 """Small, local capture reports. Never echo an exception or a game identifier."""
 import math
 
-VERSION = "1.1.1.0"
+VERSION = "1.1.1.1"
 EDITION = "yueying-" + VERSION
 
 # Only display text from this table and validated numbers. Diagnostic logs can

@@ -1,6 +1,6 @@
 # 星布谷地资源地图 · yueying维护版
 
-**v1.1.1.0 · Windows x64 · 非官方个人维护**
+**v1.1.1.1 · Windows x64 · 非官方个人维护**
 
 本仓库独立维护 Windows 启动器和完整地图网页，主分支为 `main`。
 
@@ -36,6 +36,9 @@
 统计从本版第一次成功抓取开始。记录存于 `程序文件/state/wildlife.sqlite3`，停服、清图鉴缓存都不会清除。换目录时先完全退出两份程序，再将旧版统计库复制到新版空的记录目录。请保留原件，勿覆盖已有记录，也不要把个人记录发给别人。
 
 ## 界面与操作
+
+地图使用真实高度比例，支持 GPU 地形、29 种路面材质和生物描边开关。浏览器失去 WebGL 上下文时，二维底图接替显示。统计沿用旧版的地形高度与地标匹配，铺路本身不会改变有充分地标的岛屿归属。
+
 
 **相邻鱼影** 会尽量错开显示。图标之间的引线指向实际位置。点击右下角的未解锁提醒，可以在地图上选中对应的鱼。下图用两群位置完全重合的模拟鱼演示，左边的三色锦鲤对应右下角的提醒。
 
@@ -75,17 +78,17 @@
 
 公开仓库只维护源码、说明和界面示例。GitHub 的源码 ZIP 不包含 Windows 运行环境和地图资源。使用者仅通过手动替换压缩包升级，软件没有在线更新通道。
 
-在 Windows x64 准备 .NET 8 SDK、.NET Framework 4.8 开发组件或对应的 NuGet 引用程序集，以及用于打包的 Python 3.10 或更高版本。下载上游 [v1.0.6.2 原始 Windows 压缩包](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/download/v1.0.6.2/PetitPlanet-Resource-Map-v1.0.6.2-windows-x64.zip)，将它放到仓库上一级目录并命名为 `seed.zip`。无需运行旧包。
+在 Windows x64 准备 .NET 8 SDK、.NET Framework 4.8 开发组件或对应的 NuGet 引用程序集，以及用于打包的 Python 3.10 或更高版本。下载上游 [v1.0.6.2 原始 Windows 压缩包](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/download/v1.0.6.2/PetitPlanet-Resource-Map-v1.0.6.2-windows-x64.zip)，将它放到仓库上一级目录并命名为 `seed.zip`。另将上游 [v1.1.1 Windows x64 压缩包](https://github.com/WeskNissenFOX/petitplanet-resource-map/releases/tag/v1.1.1) 放在同一目录，命名为 `up.zip`。两者都无需运行。
 
 在仓库根目录依次执行，任一步失败请先处理错误。
 
 ```powershell
 dotnet build .\launcher\ResourceMapLauncher.csproj -c Release
 python -B -m unittest discover -s tests -p "test_*.py" -v
-python tools\build_portable.py --seed ..\seed.zip --output dist\星布谷地资源地图-yueying维护版-v1.1.1.0-Windows-x64.zip
+python tools\build_portable.py --seed ..\seed.zip --assets ..\up.zip --output dist\星布谷地资源地图-yueying维护版-v1.1.1.1-Windows-x64.zip
 ```
 
-打包脚本要求原包 SHA-256 为 `d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb`。脚本只从中取运行时、页面资源、图标、通用表和名称，不使用旧启动器或本机抓取目录。启动器由当前项目构建，代码和使用说明取自当前工作树。开发文档、发布记录和页面预览不进入使用者的压缩包。生成后逐项读回校验，最后输出 ZIP 哈希。
+打包脚本要求原包 SHA-256 为 `d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb`。旧包仅提供带 SQLite 的运行时和图标。新版资源包 SHA-256 为 `5b99c50d6c0082800cbafda9ef8d1fa9940a3392c454cd6875503ff56a5af11c`。仅取新版地图资源、通用表和名称，不使用旧启动器或本机抓取目录。启动器由当前项目构建，代码和使用说明取自当前工作树。开发文档、发布记录和页面预览不进入使用者的压缩包。生成后逐项读回校验，最后输出 ZIP 哈希。
 
 网页测试使用 Node.js、Playwright、Chrome 和原包中的 Three.js。接口和剪贴板均由测试替代，无需打开游戏。将原包解压到仓库上一级的 `seed` 目录后执行。
 
@@ -96,6 +99,8 @@ node tests\test_web.cjs
 node tests\test_fish_web.cjs
 node tests\test_wildlife_web.cjs
 ```
+
+离线渲染测试使用解压后包含页面和资源的「程序文件」目录。先设置环境变量 `VERIFY_RENDER=1`，运行 `node tests/benchmark.cjs <程序文件目录>` 检查投影、材质与 WebGL 恢复。移除该变量后，运行 `node tests/benchmark.cjs <程序文件目录> 60` 测试默认视野。设置 `FIXED_CAMERA=1` 可以固定两版视野。报告中的读回用时包含同步等待，不能换算为游戏帧率。
 
 ## 来源和许可
 

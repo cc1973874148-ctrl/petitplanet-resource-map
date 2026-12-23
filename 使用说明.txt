@@ -1,4 +1,4 @@
-﻿星布谷地资源地图  v1.1.1.0  |  yueying维护版
+﻿星布谷地资源地图  v1.1.1.1  |  yueying维护版
 适用于 Windows x64，需 .NET Framework 4.8。已含 Python 运行环境。
 
 使用前请阅读
@@ -44,5 +44,6 @@
 更换版本
 先退出旧版，将收到的新 ZIP 解压到另一个文件夹。请保留旧目录，以便需要时恢复。
 生物统计保存在「程序文件」下的 state\wildlife.sqlite3。退出程序后可复制到新版本的空记录目录。
+要保留图鉴，请在两版都已退出时，将旧版 state 下的 star_map.json、star_map_owner.json 和 star_map_数字.json 一起复制到尚未使用过的新版 state 目录。
 请保留备份，不要覆盖已有统计。发给朋友时只发送原始 ZIP。
 仅供非商业使用。许可及素材说明见 LICENSE 和 THIRD_PARTY_NOTICES.md。
