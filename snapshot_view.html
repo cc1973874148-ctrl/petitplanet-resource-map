@@ -4264,6 +4264,18 @@ function measureFish(it){
     Object.assign(it,{s,caption,labelWidth,half:Math.max(s*(cls==="small"?2.12:1.2),labelWidth/2)+3,up:sy+3,down:sy+22});
   }
 }
+const fishLabelSlots=(()=>{
+  // Precompute off-axis slots once, not on every camera movement.
+  const offsets=[];
+  for(let r=1;r<=10;r++){
+    offsets.push([-r,0],[r,0],[0,-r],[0,r]);
+    for(let k=1;k<r;k++) for(const dx of [-1,1]) for(const dy of [-1,1]){
+      offsets.push([dx*r,dy*k],[dx*k,dy*r]);
+    }
+    offsets.push([-r,-r],[r,-r],[-r,r],[r,r]);
+  }
+  return offsets;
+})();
 function layoutFish(markers){
   const overlaps=(a,b,x=a.x,y=a.y)=>Math.abs(x-b.x)<a.half+b.half+3 &&
     y-a.up<b.y+b.down+3 && y+a.down>b.y-b.up-3;
@@ -4274,15 +4286,14 @@ function layoutFish(markers){
   if(!moving.length) return;
   moving.sort((a,b)=>a.x-b.x || a.y-b.y || String(a.e.guid).localeCompare(String(b.e.guid)));
   const anchors=moving.map(m=>[m.x,m.y]);
-  const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   const g=entityCtx;
   g.save();
   for(const a of moving){
     // Reserve isolated icons and true positions before placing a cluster.
     const keepClear=mapArea && a.x<=mapArea.right && a.y>=mapArea.top && a.y<=mapArea.bottom;
-    search: for(let ring=0;ring<4;ring++) for(const [dx,dy] of directions){
-      const x=a.x+dx*(a.half+10+ring*(2*a.half+5));
-      const y=a.y+dy*((dy>0?a.up:a.down)+10+ring*(a.up+a.down+5));
+    for(const [dx,dy] of fishLabelSlots){
+      const x=a.x+Math.sign(dx)*(a.half+10+(Math.abs(dx)-1)*(a.half+3));
+      const y=a.y+Math.sign(dy)*((dy>0?a.up:a.down)+10+(Math.abs(dy)-1)*((a.up+a.down)/2+3));
       if(x-a.half<0 || x+a.half>VW || y-a.up<0 || y+a.down>VH) continue;
       if(keepClear && (x+a.half>mapArea.right-3 || y-a.up<mapArea.top+3 || y+a.down>mapArea.bottom-3)) continue;
       if(fixed.some(b=>overlaps(a,b,x,y))) continue;
@@ -4293,7 +4304,7 @@ function layoutFish(markers){
       g.beginPath(); g.arc(a.x,a.y,2.7,0,Math.PI*2);
       g.fillStyle="#245e70"; g.fill(); g.strokeStyle="#fff8e7"; g.stroke();
       a.x=x; a.y=y;
-      break search;
+      break;
     }
     fixed.push(a);
   }

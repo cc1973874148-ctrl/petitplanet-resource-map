@@ -33,6 +33,7 @@ def landmarks(salt, entities, bounds, height):
     if not height or len(bounds) != 4 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in bounds):
         raise ValueError("missing terrain")
     groups = {kind: set() for kind in CATEGORIES}
+    flowers = set()
     for item in entities:
         kind = item.get("category")
         if kind not in groups:
@@ -45,11 +46,16 @@ def landmarks(salt, entities, bounds, height):
         x, y = pos[:2]
         if not (bounds[0] - 20 <= x <= bounds[2] + 20 and bounds[1] - 20 <= y <= bounds[3] + 20):
             continue
+        # Flower variants can change every capture without a plant moving.
+        # Keep the old digest for compatibility with pre-fix visit records.
+        if kind == "flower":
+            flowers.add(_digest(salt, kind, guid, round(x*10), round(y*10))[:20])
         groups[kind].add(_digest(salt, kind, guid, cfg, round(x*10), round(y*10))[:20])
     return {
         "land": _digest(salt, bounds, height),
         "buildings": sorted(groups["building"])[:32],
         "placed": sorted(groups["furniture"])[:48],
+        "layout": sorted(groups["furniture"] | flowers)[:80],
         "decor": sorted(groups["furniture"] | groups["flower"])[:80],
         "plants": sorted(groups["tree"] | groups["bush"])[:48],
     }
@@ -67,12 +73,23 @@ def _overlap(left, right, key):
     return len(set(a).intersection(b)) / max(len(a), len(b))
 
 
+def _same_decor(left, right):
+    if "layout" in left and "layout" in right:
+        return _overlap(left, right, "layout") >= .90
+    # Legacy signatures cannot reconstruct the positions separately. Only
+    # bridge changed decor with substantial, identical independent evidence.
+    return (_overlap(left, right, "decor") >= .90 or
+            (len(left["buildings"]) >= 8 and len(left["placed"]) >= 24
+             and len(left["plants"]) >= 24
+             and all(left[k] == right[k] for k in ("buildings", "placed", "plants"))))
+
+
 def same_island(left, right):
     """Conservative across visits. Similar terrain alone is never proof."""
     return (_strong(left) and _strong(right) and left["land"] == right["land"]
             and _overlap(left, right, "buildings") >= .90
             and _overlap(left, right, "placed") >= .90
-            and _overlap(left, right, "decor") >= .90
+            and _same_decor(left, right)
             and _overlap(left, right, "plants") >= .85)
 
 
@@ -81,7 +98,9 @@ def _continuous(first, now):
     # accept weaker evidence simply because no process change was detected.
     if _strong(first) or _strong(now):
         return same_island(first, now)
-    return first == now
+    # A weak map has no cross-visit matching. Within the same instance,
+    # ignore only the legacy flower variants, not placement or terrain.
+    return all(first[k] == now[k] for k in ("land", "buildings", "placed", "layout", "plants"))
 
 
 _SCHEMA = """
@@ -202,11 +221,14 @@ class History:
             rows = db.execute("SELECT id,signature FROM islands WHERE actor=? AND strong=1", (actor,))
             for row in rows:
                 if same_island(json.loads(row["signature"]), sig):
-                    matches.append(row["id"])
+                    matches.append(row)
                     if len(matches) > 1:
                         break
         if len(matches) == 1:
-            island, source = matches[0], "match"
+            island, source = matches[0]["id"], "match"
+            # Upgrade once, retaining the original visit for manual correction.
+            if "layout" not in json.loads(matches[0]["signature"]):
+                db.execute("UPDATE islands SET signature=? WHERE id=?", (json.dumps(sig), island))
         else:
             island = self._new_island(db, actor, sig)
             source = "new" if _strong(sig) else "separate"

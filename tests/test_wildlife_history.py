@@ -7,7 +7,7 @@ from contextlib import closing
 import unittest
 from unittest.mock import patch
 
-from wildlife_history import Conflict, History
+from wildlife_history import Conflict, History, landmarks, same_island
 
 
 def frame(layout=0, uid=10000001, core="0x10", created=123, profile="domestic", travel=False):
@@ -305,3 +305,48 @@ class HistoryTests(unittest.TestCase):
                            visit=cur["current"], target=0))
         self.log.record(*frame(core="0x44"))
         self.assertEqual(len(self.log.report()["islands"]), 3)
+
+    def test_flower_variants_preserve_baseline_and_new_sightings(self):
+        args = frame()
+        add(args[0], 101)
+        self.log.record(*args)
+        initial = self.log.report()
+        for turn in range(5):
+            for e in args[0]["entities"]:
+                if e["category"] == "flower":
+                    e["config_id"] += 50
+            if turn == 0:
+                add(args[0], 102)
+            self.log.record(*args)
+        report = self.log.report()
+        self.assertEqual(report["current"], initial["current"])
+        self.assertEqual((count(report), count(report, 1)), (2, 1))
+        self.log = History(self.folder)
+        self.log.record(*args)
+        again = self.log.report()
+        self.assertEqual((len(again["islands"]), len(again["visits"]), count(again)), (1, 2, 2))
+
+    def test_moved_flowers_still_distinguish_layouts(self):
+        args = frame()
+        self.log.record(*args)
+        for e in args[0]["entities"]:
+            if e["category"] == "flower":
+                e["grid_xy"][0] += 10
+        self.log.record(*args)
+        self.assertEqual(len(self.log.report()["islands"]), 2)
+
+    def test_legacy_flower_variants_require_independent_evidence(self):
+        entities = frame()[0]["entities"]
+        def signature():
+            return landmarks(b"test", entities, [0, 0, 100, 100], "height")
+        old = signature()
+        del old["layout"]
+        for e in entities:
+            if e["category"] == "flower":
+                e["config_id"] += 100
+        new = signature()
+        self.assertTrue(same_island(old, new))
+        new["placed"][0] = "changed"
+        self.assertFalse(same_island(old, new))
+        old["placed"] = new["placed"] = new["placed"][:10]
+        self.assertFalse(same_island(old, new))

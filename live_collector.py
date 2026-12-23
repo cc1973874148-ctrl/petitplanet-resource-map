@@ -113,6 +113,23 @@ def category_of(asset):
     return "other"
 
 
+def player_ready(report):
+    """Do not reuse partial scene data saved during a world transition."""
+    player = report.get("player") if isinstance(report, dict) else None
+    if not isinstance(player, dict) or not report.get("player_guid"):
+        return False
+    for key in ("transform", "stamina_component"):
+        value = player.get(key)
+        if not isinstance(value, str):
+            return False
+        try:
+            if not 0 < int(value, 16) < 2**64:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
 class Collector:
     def __init__(self, rate=20.0, write_hz=0.2, duration=0.0, http_port=0, rebind_test=0.0, uid=0, skip_aux=False, reader=None):
         # Snapshot-only map captures don't render the fishing rod or camera
@@ -144,7 +161,7 @@ class Collector:
             self.disc = None
         sig = self.snap.u64(self.klass["core"])
         fresh = False
-        if self.disc and self.disc.get("chosen_core"):
+        if player_ready(self.disc) and self.disc.get("chosen_core"):
             try:
                 fresh = self.snap.u64(int(self.disc["chosen_core"]["address"], 16)) == sig
             except Exception:
@@ -154,8 +171,8 @@ class Collector:
             # uid is optional: world_ops auto-detects the local PlayerSyncData
             # from its camera position when no config/env UID exists.
             report = world_ops.discover_world(self.snap, self.r, uid=self.player_uid or None)
-            if not report.get("player_guid"):
-                raise RuntimeError("world discovery found no player")
+            if not player_ready(report):
+                raise RuntimeError("snapshot produced no state: player not ready")
             self.player_uid = int(report.get("player_uid") or self.player_uid or 0)
             self.disc = report
         elif self.disc.get("player_uid"):

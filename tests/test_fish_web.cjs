@@ -319,6 +319,15 @@ async function test(browser) {
   assert.equal(await pin.locator('.tip-name').innerText(),names[41001]);
   assert.deepEqual(errors,[]);
   console.log('PASS delayed island boundary, visible shoreline, and matching notice after a world change');
+  // A dense synthetic bank with unavailable icons needs off-axis slots.
+  const bank = Array.from({length: 25}, (_, i) => shadow(300+i, 40+i%5, 40+Math.floor(i/5)));
+  await page.evaluate(() => {
+    Object.assign(cam,{tx:42,tz:42,zoom:3,panX:0,panY:0,yaw:.7});
+    state.selected=null;
+  });
+  check(await apply(snapshot(bank,bank.map((e,i)=>group([300+i],41999)))),bank.length);
+  assert.deepEqual(errors,[]);
+  console.log('PASS dense rotated bank with individually clickable fallback markers');
 }
 
 (async () => {
