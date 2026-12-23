@@ -11,10 +11,10 @@
     <RootNamespace>ResourceMapLauncher</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.1.1</Version>
-    <AssemblyVersion>1.1.1.1</AssemblyVersion>
-    <FileVersion>1.1.1.1</FileVersion>
-    <InformationalVersion>1.1.1.1</InformationalVersion>
+    <Version>1.1.1.2</Version>
+    <AssemblyVersion>1.1.1.2</AssemblyVersion>
+    <FileVersion>1.1.1.2</FileVersion>
+    <InformationalVersion>1.1.1.2</InformationalVersion>
     <Product>星布谷地资源地图 · yueying维护版</Product>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
     <Description>星布谷地资源地图 · yueying维护版（非官方）</Description>

@@ -12,7 +12,7 @@ import zipfile
 from tools import build_portable as portable
 
 
-def launcher_header(revision=0x10001):
+def launcher_header(revision=0x10002):
     # Only the fields read by the preflight check. This fixture is not executable.
     data = bytearray(256)
     data[:2] = b"MZ"
@@ -133,7 +133,7 @@ class PortableTest(unittest.TestCase):
         self.entries["星布谷地资源地图.exe"] = launcher_header()
         with self.assertRaisesRegex(ValueError, "seed launcher"):
             self.build_fixture()
-        for data in (launcher_header(revision=0x10000), launcher_header(revision=0), launcher_header(revision=1), launcher_header(revision=2),
+        for data in (launcher_header(revision=0x10001), launcher_header(revision=0x10000), launcher_header(revision=0), launcher_header(revision=1), launcher_header(revision=2),
                      launcher_header(revision=3), launcher_header(revision=4), launcher_header().replace("程序文件".encode("utf-16le"), b""), b"MZ"):
             self.launcher.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "ResourceMapLauncher"):

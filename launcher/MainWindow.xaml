@@ -1,7 +1,7 @@
 <Window x:Class="ResourceMapLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="星布谷地 · 资源地图 yueying维护版 v1.1.1.1"
+        Title="星布谷地 · 资源地图 yueying维护版 v1.1.1.2"
         Width="1080" Height="640"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
@@ -273,7 +273,7 @@
             </Border>
             <TextBlock Text="星布谷地 · 资源地图" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource T_58432B}" Margin="9,0,0,0" VerticalAlignment="Center"/>
             <Border Background="{DynamicResource B_EADFC8}" BorderBrush="{DynamicResource E_DECBA8}" BorderThickness="1" CornerRadius="9" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="yueying维护版 v1.1.1.1" FontSize="10" Foreground="{DynamicResource T_9A825C}"/>
+              <TextBlock Text="yueying维护版 v1.1.1.2" FontSize="10" Foreground="{DynamicResource T_9A825C}"/>
             </Border>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">

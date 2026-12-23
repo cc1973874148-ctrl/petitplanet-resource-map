@@ -152,7 +152,7 @@ async function test(browser) {
 
   await page.goto(origin);
   await ready();
-  const version = 'v1.1.1.1 · yueying维护版';
+  const version = 'v1.1.1.2 · yueying维护版';
   assert.equal(await page.title(), '星布谷地 · 资源地图 ' + version);
   assert.equal(await by('appTitleVersion').innerText(), version);
   assert.equal(await page.locator('dialog,[role="dialog"],[aria-modal="true"],main[inert],a[href]').count(), 0);

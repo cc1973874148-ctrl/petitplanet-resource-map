@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.1.1"
+VERSION = "1.1.1.2"
 ASSETS_SHA256 = "5b99c50d6c0082800cbafda9ef8d1fa9940a3392c454cd6875503ff56a5af11c"
 SEED_SHA256 = "d22a1d9fb7000193a780c6e60be50d7eb265ad52b61e36fecee1e80dedc98fbb"
 LAUNCHER = "launcher/bin/Release/net48/ResourceMapLauncher.exe"

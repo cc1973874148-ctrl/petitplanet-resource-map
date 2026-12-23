@@ -1,4 +1,4 @@
-﻿星布谷地资源地图  v1.1.1.1  |  yueying维护版
+﻿星布谷地资源地图  v1.1.1.2  |  yueying维护版
 适用于 Windows x64，需 .NET Framework 4.8。已含 Python 运行环境。
 
 使用前请阅读
